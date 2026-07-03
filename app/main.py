@@ -1,16 +1,21 @@
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import Engine
 
-from . import db
+from . import db, models  # noqa: F401 -- models import registers tables on SQLModel.metadata
 from .config import settings
 from .routers import cookbooks, recipes, shopping
 
 BASE_DIR = Path(__file__).resolve().parent
+PHOTO_NAME_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$"
+)
 
 
 def create_app(*, engine: Engine | None = None) -> FastAPI:
@@ -36,6 +41,15 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     @app.get("/healthz")
     def healthz() -> dict[str, bool]:
         return {"ok": True}
+
+    @app.get("/photos/{name}")
+    def get_photo(name: str) -> FileResponse:
+        if not PHOTO_NAME_RE.fullmatch(name):
+            raise HTTPException(status_code=404)
+        path = settings.data_dir / "photos" / name
+        if not path.is_file():
+            raise HTTPException(status_code=404)
+        return FileResponse(path)
 
     return app
 
