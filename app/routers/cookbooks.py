@@ -1,4 +1,126 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import RedirectResponse
+from sqlmodel import Session, select
 
-# Bookshelf/cookbook CRUD routes are added in M2 per SPEC.md F1.
+from .. import images
+from ..db import get_session
+from ..models import Cookbook, Recipe
+
 router = APIRouter()
+
+
+@router.get("/")
+def bookshelf(request: Request, session: Session = Depends(get_session)):
+    cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
+    unfiled = session.exec(select(Recipe).where(Recipe.cookbook_id.is_(None))).all()
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "bookshelf.html",
+        {"cookbooks": cookbooks, "show_unfiled": len(unfiled) > 0},
+    )
+
+
+@router.get("/unfiled")
+def unfiled_recipes(request: Request, session: Session = Depends(get_session)):
+    recipes = session.exec(
+        select(Recipe).where(Recipe.cookbook_id.is_(None)).order_by(Recipe.title)
+    ).all()
+    return request.app.state.templates.TemplateResponse(
+        request, "cookbook_detail.html", {"cookbook": None, "recipes": recipes}
+    )
+
+
+@router.get("/cookbooks/new")
+def new_cookbook_form(request: Request):
+    return request.app.state.templates.TemplateResponse(
+        request, "cookbook_form.html", {"cookbook": None}
+    )
+
+
+@router.post("/cookbooks/new")
+async def create_cookbook(
+    title: str = Form(...),
+    author: str | None = Form(None),
+    cover: UploadFile | None = File(None),
+    session: Session = Depends(get_session),
+):
+    cover_image = None
+    if cover is not None and cover.filename:
+        data = await cover.read()
+        try:
+            cover_image = images.save_upload(data)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    cookbook = Cookbook(title=title, author=author or None, cover_image=cover_image)
+    session.add(cookbook)
+    session.commit()
+    session.refresh(cookbook)
+    return RedirectResponse(url=f"/cookbooks/{cookbook.id}", status_code=303)
+
+
+@router.get("/cookbooks/{cookbook_id}")
+def cookbook_detail(
+    cookbook_id: int, request: Request, session: Session = Depends(get_session)
+):
+    cookbook = session.get(Cookbook, cookbook_id)
+    if cookbook is None:
+        raise HTTPException(status_code=404)
+    recipes = session.exec(
+        select(Recipe).where(Recipe.cookbook_id == cookbook_id).order_by(Recipe.title)
+    ).all()
+    return request.app.state.templates.TemplateResponse(
+        request, "cookbook_detail.html", {"cookbook": cookbook, "recipes": recipes}
+    )
+
+
+@router.get("/cookbooks/{cookbook_id}/edit")
+def edit_cookbook_form(
+    cookbook_id: int, request: Request, session: Session = Depends(get_session)
+):
+    cookbook = session.get(Cookbook, cookbook_id)
+    if cookbook is None:
+        raise HTTPException(status_code=404)
+    return request.app.state.templates.TemplateResponse(
+        request, "cookbook_form.html", {"cookbook": cookbook}
+    )
+
+
+@router.post("/cookbooks/{cookbook_id}/edit")
+async def update_cookbook(
+    cookbook_id: int,
+    title: str = Form(...),
+    author: str | None = Form(None),
+    cover: UploadFile | None = File(None),
+    session: Session = Depends(get_session),
+):
+    cookbook = session.get(Cookbook, cookbook_id)
+    if cookbook is None:
+        raise HTTPException(status_code=404)
+
+    if cover is not None and cover.filename:
+        data = await cover.read()
+        try:
+            cookbook.cover_image = images.save_upload(data)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    cookbook.title = title
+    cookbook.author = author or None
+    session.add(cookbook)
+    session.commit()
+    return RedirectResponse(url=f"/cookbooks/{cookbook_id}", status_code=303)
+
+
+@router.post("/cookbooks/{cookbook_id}/delete")
+def delete_cookbook(cookbook_id: int, session: Session = Depends(get_session)):
+    cookbook = session.get(Cookbook, cookbook_id)
+    if cookbook is None:
+        raise HTTPException(status_code=404)
+    recipes = session.exec(select(Recipe).where(Recipe.cookbook_id == cookbook_id)).all()
+    for recipe in recipes:
+        recipe.cookbook_id = None
+        session.add(recipe)
+    session.delete(cookbook)
+    session.commit()
+    return RedirectResponse(url="/", status_code=303)

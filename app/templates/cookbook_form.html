@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit cookbook" if cookbook else "New cookbook" }}{% endblock %}
+{% block content %}
+<h1>{{ "Edit cookbook" if cookbook else "New cookbook" }}</h1>
+
+<form method="post"
+      action="{{ ('/cookbooks/' ~ cookbook.id ~ '/edit') if cookbook else '/cookbooks/new' }}"
+      enctype="multipart/form-data">
+  <label>Title
+    <input type="text" name="title" value="{{ cookbook.title if cookbook else '' }}" required>
+  </label>
+  <label>Author
+    <input type="text" name="author" value="{{ cookbook.author if cookbook and cookbook.author else '' }}">
+  </label>
+  <label>Cover photo
+    <input type="file" name="cover" accept="image/*" capture="environment">
+  </label>
+  {% if cookbook and cookbook.cover_image %}
+    <img class="current-cover" src="{{ photo_url(cookbook.cover_image) }}" alt="Current cover">
+  {% endif %}
+  <button type="submit" class="btn-primary">Save</button>
+</form>
+
+{% if cookbook %}
+<form method="post" action="/cookbooks/{{ cookbook.id }}/delete"
+      onsubmit="return confirm('Delete this cookbook? Its recipes will become Unfiled.');">
+  <button type="submit" class="btn-danger">Delete cookbook</button>
+</form>
+{% endif %}
+{% endblock %}

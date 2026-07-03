@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Bookshelf{% endblock %}
+{% block content %}
+<div class="grid-header">
+  <h1>Bookshelf</h1>
+  <a class="btn-primary" href="/cookbooks/new">+ New cookbook</a>
+</div>
+
+{% if cookbooks or show_unfiled %}
+<div class="cover-grid">
+  {% for cookbook in cookbooks %}
+  <a class="cover-tile" href="/cookbooks/{{ cookbook.id }}">
+    {% if cookbook.cover_image %}
+      <img src="{{ photo_url(cookbook.cover_image) }}" alt="{{ cookbook.title }}">
+    {% else %}
+      <div class="cover-placeholder" style="background-color: hsl({{ cover_hue(cookbook.title) }}, 45%, 55%);">
+        <span>{{ cookbook.title }}</span>
+      </div>
+    {% endif %}
+    <div class="cover-caption">
+      <div class="cover-title">{{ cookbook.title }}</div>
+      {% if cookbook.author %}<div class="cover-author">{{ cookbook.author }}</div>{% endif %}
+    </div>
+  </a>
+  {% endfor %}
+  {% if show_unfiled %}
+  <a class="cover-tile" href="/unfiled">
+    <div class="cover-placeholder cover-placeholder-unfiled">
+      <span>Unfiled</span>
+    </div>
+    <div class="cover-caption">
+      <div class="cover-title">Unfiled</div>
+    </div>
+  </a>
+  {% endif %}
+</div>
+{% else %}
+<p class="empty-state">No cookbooks yet. Add one to get started.</p>
+{% endif %}
+{% endblock %}

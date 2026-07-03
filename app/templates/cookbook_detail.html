@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ cookbook.title if cookbook else "Unfiled" }}{% endblock %}
+{% block content %}
+<div class="detail-header">
+  {% if cookbook and cookbook.cover_image %}
+    <img class="detail-cover" src="{{ photo_url(cookbook.cover_image) }}" alt="{{ cookbook.title }}">
+  {% elif cookbook %}
+    <div class="cover-placeholder detail-cover" style="background-color: hsl({{ cover_hue(cookbook.title) }}, 45%, 55%);">
+      <span>{{ cookbook.title }}</span>
+    </div>
+  {% endif %}
+  <div>
+    <h1>{{ cookbook.title if cookbook else "Unfiled" }}</h1>
+    {% if cookbook and cookbook.author %}<p class="author">{{ cookbook.author }}</p>{% endif %}
+    {% if cookbook %}<a href="/cookbooks/{{ cookbook.id }}/edit">Edit</a>{% endif %}
+  </div>
+</div>
+
+<h2>Recipes</h2>
+{% if recipes %}
+<ul class="recipe-list">
+  {% for recipe in recipes %}
+  <li><a href="/recipes/{{ recipe.id }}">{{ recipe.title }}</a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">No recipes {{ "in this cookbook" if cookbook else "unfiled" }} yet.</p>
+{% endif %}
+{% endblock %}

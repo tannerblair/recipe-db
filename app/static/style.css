@@ -40,3 +40,135 @@ body {
   color: #1a1a1a;
   font-size: 0.85rem;
 }
+
+.grid-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.cover-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 600px) {
+  .cover-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+.cover-tile {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+
+.cover-tile img,
+.cover-placeholder {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.cover-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0.5rem;
+  color: #fff;
+  font-weight: 600;
+}
+
+.cover-placeholder-unfiled {
+  background: #888;
+}
+
+.cover-caption {
+  margin-top: 0.35rem;
+}
+
+.cover-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.cover-author {
+  font-size: 0.8rem;
+  color: #666;
+}
+
+.empty-state {
+  color: #666;
+}
+
+.btn-primary,
+.btn-danger {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  border: none;
+  text-decoration: none;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: #2a6f4f;
+  color: #fff;
+}
+
+.btn-danger {
+  background: #b23b3b;
+  color: #fff;
+}
+
+form label {
+  display: block;
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+
+form input[type="text"],
+form input[type="file"] {
+  display: block;
+  width: 100%;
+  padding: 0.6rem;
+  margin-top: 0.25rem;
+  font-size: 1rem;
+}
+
+.current-cover {
+  display: block;
+  width: 120px;
+  border-radius: 8px;
+  margin-bottom: 0.75rem;
+}
+
+.detail-header {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.detail-cover {
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.recipe-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.recipe-list li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #eee;
+}

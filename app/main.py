@@ -18,6 +18,14 @@ PHOTO_NAME_RE = re.compile(
 )
 
 
+def photo_url(relative_path: str) -> str:
+    return f"/photos/{Path(relative_path).name}"
+
+
+def cover_hue(title: str) -> int:
+    return (sum(ord(c) for c in title) * 37) % 360
+
+
 def create_app(*, engine: Engine | None = None) -> FastAPI:
     app_engine = engine or db.build_engine(settings.data_dir)
 
@@ -31,6 +39,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app = FastAPI(title="Recipe DB", lifespan=lifespan)
     app.state.engine = app_engine
     app.state.templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+    app.state.templates.env.globals["photo_url"] = photo_url
+    app.state.templates.env.globals["cover_hue"] = cover_hue
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
