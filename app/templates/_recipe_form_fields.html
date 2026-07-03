@@ -1,0 +1,49 @@
+<div id="recipe-fields">
+  <label>Title
+    <input type="text" id="f-title" required>
+  </label>
+
+  <div class="field-row">
+    <label>Servings
+      <input type="number" id="f-servings" min="1" step="1">
+    </label>
+    <label>Page #
+      <input type="number" id="f-page-number" min="1" step="1">
+    </label>
+  </div>
+
+  <label>Cookbook
+    <select id="f-cookbook-id">
+      <option value="">Unfiled</option>
+      {% for cb in cookbooks %}
+      <option value="{{ cb.id }}">{{ cb.title }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>Tags <span class="hint">(comma separated)</span>
+    <input type="text" id="f-tags" placeholder="soup, weeknight">
+  </label>
+
+  <div id="source-photos-thumbs" class="thumb-strip"></div>
+
+  <h2>Ingredients</h2>
+  <table class="ingredient-table">
+    <thead>
+      <tr><th>Qty</th><th>Unit</th><th>Name</th><th>Note</th><th></th></tr>
+    </thead>
+    <tbody id="ingredients-body"></tbody>
+  </table>
+  <button type="button" id="add-ingredient-btn" class="btn-secondary">+ Add ingredient</button>
+
+  <h2>Steps</h2>
+  <ol id="steps-list" class="step-list"></ol>
+  <button type="button" id="add-step-btn" class="btn-secondary">+ Add step</button>
+
+  <label>Notes
+    <textarea id="f-notes" rows="3"></textarea>
+  </label>
+
+  <input type="hidden" id="f-recipe-id">
+  <input type="hidden" id="f-source-photos" value="[]">
+</div>

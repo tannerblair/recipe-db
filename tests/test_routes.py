@@ -1,9 +1,9 @@
 import io
 
 from PIL import Image
-from sqlmodel import Session
+from sqlmodel import Session, select
 
-from app.models import Cookbook, Recipe
+from app.models import Cookbook, IngredientLine, Recipe, RecipeTag, Tag
 
 
 def _make_png_bytes() -> bytes:
@@ -123,4 +123,128 @@ def test_delete_cookbook_unfiles_recipes(client, session, engine):
 
 def test_cookbook_detail_404(client):
     resp = client.get("/cookbooks/999")
+    assert resp.status_code == 404
+
+
+RECIPE_PAYLOAD = {
+    "title": "Tomato Soup",
+    "servings": 4,
+    "page_number": 12,
+    "cookbook_id": None,
+    "notes": "Great with grilled cheese.",
+    "tags": ["Soup", "soup", "Weeknight"],
+    "ingredients": [
+        {"quantity": 2.0, "unit": "cup", "name": "tomato", "note": "diced"},
+        {"quantity": None, "unit": None, "name": "salt", "note": "to taste"},
+    ],
+    "steps": ["Simmer the tomatoes.", "Blend until smooth."],
+    "source_photos": ["photos/00000000-0000-0000-0000-000000000000.jpg"],
+}
+
+
+def test_scan_page_and_new_recipe_form_render(client):
+    assert client.get("/scan").status_code == 200
+    assert client.get("/recipes/new").status_code == 200
+
+
+def test_create_recipe_via_api(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    assert resp.status_code == 200
+    recipe_id = resp.json()["id"]
+
+    edit_page = client.get(f"/recipes/{recipe_id}/edit")
+    assert edit_page.status_code == 200
+    assert "Tomato Soup" in edit_page.text
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.servings == 4
+        assert recipe.notes == "Great with grilled cheese."
+        assert recipe.steps == ["Simmer the tomatoes.", "Blend until smooth."]
+
+        lines = verify_session.exec(
+            select(IngredientLine)
+            .where(IngredientLine.recipe_id == recipe_id)
+            .order_by(IngredientLine.position)
+        ).all()
+        assert [line.name for line in lines] == ["tomato", "salt"]
+        assert lines[0].note == "diced"
+        assert lines[1].quantity is None
+
+        tag_names = sorted(
+            verify_session.exec(
+                select(Tag.name)
+                .join(RecipeTag, RecipeTag.tag_id == Tag.id)
+                .where(RecipeTag.recipe_id == recipe_id)
+            ).all()
+        )
+        assert tag_names == ["soup", "weeknight"]
+
+
+def test_update_recipe_via_api(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    updated_payload = dict(RECIPE_PAYLOAD)
+    updated_payload["title"] = "Tomato Soup v2"
+    updated_payload["tags"] = ["soup", "vegetarian"]
+    updated_payload["ingredients"] = [
+        {"quantity": 1.0, "unit": "lb", "name": "canned tomato", "note": None},
+    ]
+
+    put_resp = client.put(f"/api/recipes/{recipe_id}", json=updated_payload)
+    assert put_resp.status_code == 200
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.title == "Tomato Soup v2"
+
+        lines = verify_session.exec(
+            select(IngredientLine).where(IngredientLine.recipe_id == recipe_id)
+        ).all()
+        assert [line.name for line in lines] == ["canned tomato"]
+
+        tag_names = sorted(
+            verify_session.exec(
+                select(Tag.name)
+                .join(RecipeTag, RecipeTag.tag_id == Tag.id)
+                .where(RecipeTag.recipe_id == recipe_id)
+            ).all()
+        )
+        assert tag_names == ["soup", "vegetarian"]
+
+
+def test_update_recipe_404(client):
+    resp = client.put("/api/recipes/999", json=RECIPE_PAYLOAD)
+    assert resp.status_code == 404
+
+
+def test_delete_recipe_cascades_ingredients_and_tags(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    delete_resp = client.post(f"/recipes/{recipe_id}/delete", follow_redirects=False)
+    assert delete_resp.status_code == 303
+    assert delete_resp.headers["location"] == "/"
+
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, recipe_id) is None
+        assert (
+            verify_session.exec(
+                select(IngredientLine).where(IngredientLine.recipe_id == recipe_id)
+            ).all()
+            == []
+        )
+        assert (
+            verify_session.exec(
+                select(RecipeTag).where(RecipeTag.recipe_id == recipe_id)
+            ).all()
+            == []
+        )
+        # Tags themselves are not deleted, only the recipe's link to them.
+        assert verify_session.exec(select(Tag).where(Tag.name == "soup")).first() is not None
+
+
+def test_delete_recipe_404(client):
+    resp = client.post("/recipes/999/delete")
     assert resp.status_code == 404

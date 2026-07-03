@@ -1,1 +1,17 @@
-# Pydantic extraction schemas are added in M3 per SPEC.md §5.
+from pydantic import BaseModel
+
+
+class ParsedIngredient(BaseModel):
+    quantity: float | None = None
+    unit: str | None = None
+    name: str
+    note: str | None = None
+
+
+class ParsedRecipe(BaseModel):
+    title: str
+    servings: int | None = None
+    page_number: int | None = None
+    ingredients: list[ParsedIngredient]
+    steps: list[str]
+    suggested_tags: list[str]

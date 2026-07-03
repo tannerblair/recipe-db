@@ -1,4 +1,206 @@
-from fastapi import APIRouter
+import json
 
-# Scan/browse/detail/edit routes are added in M3-M4 per SPEC.md F2-F4.
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel
+from sqlalchemy import delete
+from sqlmodel import Session, select
+
+from .. import claude, images
+from ..db import get_session
+from ..models import Cookbook, IngredientLine, Recipe, RecipeTag, Tag
+
 router = APIRouter()
+
+
+class IngredientIn(BaseModel):
+    quantity: float | None = None
+    unit: str | None = None
+    name: str
+    note: str | None = None
+
+
+class RecipeIn(BaseModel):
+    title: str
+    servings: int | None = None
+    page_number: int | None = None
+    cookbook_id: int | None = None
+    notes: str | None = None
+    tags: list[str] = []
+    ingredients: list[IngredientIn] = []
+    steps: list[str] = []
+    source_photos: list[str] = []
+
+
+def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
+    session.exec(delete(RecipeTag).where(RecipeTag.recipe_id == recipe_id))
+    seen: set[str] = set()
+    for raw in tag_names:
+        name = raw.strip().lower()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        tag = session.exec(select(Tag).where(Tag.name == name)).first()
+        if tag is None:
+            tag = Tag(name=name)
+            session.add(tag)
+            session.flush()
+        session.add(RecipeTag(recipe_id=recipe_id, tag_id=tag.id))
+
+
+@router.get("/scan")
+def scan_page(request: Request, session: Session = Depends(get_session)):
+    cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
+    return request.app.state.templates.TemplateResponse(
+        request, "scan.html", {"cookbooks": cookbooks}
+    )
+
+
+@router.get("/recipes/new")
+def new_recipe_form(request: Request, session: Session = Depends(get_session)):
+    cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "recipe_form.html",
+        {"cookbooks": cookbooks, "recipe": None, "initial_json": "{}"},
+    )
+
+
+@router.get("/recipes/{recipe_id}/edit")
+def edit_recipe_form(
+    recipe_id: int, request: Request, session: Session = Depends(get_session)
+):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+    cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
+    ingredient_lines = session.exec(
+        select(IngredientLine)
+        .where(IngredientLine.recipe_id == recipe_id)
+        .order_by(IngredientLine.position)
+    ).all()
+    tag_names = session.exec(
+        select(Tag.name)
+        .join(RecipeTag, RecipeTag.tag_id == Tag.id)
+        .where(RecipeTag.recipe_id == recipe_id)
+    ).all()
+    initial = {
+        "id": recipe.id,
+        "title": recipe.title,
+        "servings": recipe.servings,
+        "page_number": recipe.page_number,
+        "cookbook_id": recipe.cookbook_id,
+        "notes": recipe.notes,
+        "tags": list(tag_names),
+        "ingredients": [
+            {"quantity": i.quantity, "unit": i.unit, "name": i.name, "note": i.note}
+            for i in ingredient_lines
+        ],
+        "steps": recipe.steps,
+        "source_photos": recipe.source_photos,
+    }
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "recipe_form.html",
+        {"cookbooks": cookbooks, "recipe": recipe, "initial_json": json.dumps(initial)},
+    )
+
+
+@router.post("/api/scan")
+async def scan(photos: list[UploadFile] = File(...)):
+    source_photos = []
+    prepared_images = []
+    for photo in photos:
+        data = await photo.read()
+        try:
+            source_photos.append(images.save_upload(data))
+            prepared_images.append(images.prepare_for_api(data))
+        except ValueError as e:
+            return JSONResponse(status_code=400, content={"detail": str(e)})
+
+    try:
+        parsed = claude.scan_photos(prepared_images)
+    except claude.ScanError as e:
+        return JSONResponse(
+            status_code=502,
+            content={"detail": str(e), "source_photos": source_photos},
+        )
+
+    return {"parsed": parsed.model_dump(), "source_photos": source_photos}
+
+
+@router.post("/api/recipes")
+def create_recipe(payload: RecipeIn, session: Session = Depends(get_session)):
+    recipe = Recipe(
+        title=payload.title,
+        servings=payload.servings,
+        page_number=payload.page_number,
+        cookbook_id=payload.cookbook_id,
+        notes=payload.notes,
+        steps=payload.steps,
+        source_photos=payload.source_photos,
+    )
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+
+    for position, ingredient in enumerate(payload.ingredients):
+        session.add(
+            IngredientLine(
+                recipe_id=recipe.id,
+                position=position,
+                quantity=ingredient.quantity,
+                unit=ingredient.unit,
+                name=ingredient.name,
+                note=ingredient.note,
+            )
+        )
+    _sync_tags(session, recipe.id, payload.tags)
+    session.commit()
+    return {"id": recipe.id}
+
+
+@router.put("/api/recipes/{recipe_id}")
+def update_recipe(
+    recipe_id: int, payload: RecipeIn, session: Session = Depends(get_session)
+):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+
+    recipe.title = payload.title
+    recipe.servings = payload.servings
+    recipe.page_number = payload.page_number
+    recipe.cookbook_id = payload.cookbook_id
+    recipe.notes = payload.notes
+    recipe.steps = payload.steps
+    recipe.source_photos = payload.source_photos
+    session.add(recipe)
+
+    session.exec(delete(IngredientLine).where(IngredientLine.recipe_id == recipe_id))
+    for position, ingredient in enumerate(payload.ingredients):
+        session.add(
+            IngredientLine(
+                recipe_id=recipe_id,
+                position=position,
+                quantity=ingredient.quantity,
+                unit=ingredient.unit,
+                name=ingredient.name,
+                note=ingredient.note,
+            )
+        )
+    _sync_tags(session, recipe_id, payload.tags)
+    session.commit()
+    return {"id": recipe.id}
+
+
+@router.post("/recipes/{recipe_id}/delete")
+def delete_recipe(recipe_id: int, session: Session = Depends(get_session)):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+    session.exec(delete(IngredientLine).where(IngredientLine.recipe_id == recipe_id))
+    session.exec(delete(RecipeTag).where(RecipeTag.recipe_id == recipe_id))
+    session.delete(recipe)
+    session.commit()
+    return RedirectResponse(url="/", status_code=303)

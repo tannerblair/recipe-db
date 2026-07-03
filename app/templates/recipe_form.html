@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit recipe" if recipe else "New recipe" }}{% endblock %}
+{% block content %}
+<h1>{{ "Edit recipe" if recipe else "New recipe" }}</h1>
+
+{% include "_recipe_form_fields.html" %}
+
+<button type="button" id="save-btn" class="btn-primary">Save recipe</button>
+
+{% if recipe %}
+<form method="post" action="/recipes/{{ recipe.id }}/delete"
+      onsubmit="return confirm('Delete this recipe? This cannot be undone.');">
+  <button type="submit" class="btn-danger">Delete recipe</button>
+</form>
+{% endif %}
+
+<script id="initial-data" type="application/json">{{ initial_json | safe }}</script>
+{% endblock %}
