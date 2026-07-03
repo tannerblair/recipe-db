@@ -1,9 +1,10 @@
 import json
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
-from sqlalchemy import delete
+from sqlalchemy import delete, func
 from sqlmodel import Session, select
 
 from .. import claude, images
@@ -63,6 +64,88 @@ def new_recipe_form(request: Request, session: Session = Depends(get_session)):
         request,
         "recipe_form.html",
         {"cookbooks": cookbooks, "recipe": None, "initial_json": "{}"},
+    )
+
+
+@router.get("/recipes")
+def list_recipes(
+    request: Request,
+    q: str | None = None,
+    ingredient: str | None = None,
+    tag: str | None = None,
+    cookbook: int | None = None,
+    session: Session = Depends(get_session),
+):
+    query = select(Recipe)
+    if cookbook is not None:
+        query = query.where(Recipe.cookbook_id == cookbook)
+    if q:
+        query = query.where(func.lower(Recipe.title).like(f"%{q.lower()}%"))
+    if ingredient:
+        query = query.join(
+            IngredientLine, IngredientLine.recipe_id == Recipe.id
+        ).where(func.lower(IngredientLine.name).like(f"%{ingredient.lower()}%"))
+    if tag:
+        query = (
+            query.join(RecipeTag, RecipeTag.recipe_id == Recipe.id)
+            .join(Tag, Tag.id == RecipeTag.tag_id)
+            .where(func.lower(Tag.name) == tag.lower())
+        )
+    query = query.distinct().order_by(Recipe.title)
+    recipes = session.exec(query).all()
+
+    all_tags = session.exec(select(Tag).order_by(Tag.name)).all()
+
+    base_params = []
+    if q:
+        base_params.append(("q", q))
+    if ingredient:
+        base_params.append(("ingredient", ingredient))
+    if cookbook is not None:
+        base_params.append(("cookbook", cookbook))
+    base_query = urlencode(base_params)
+
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "recipes_list.html",
+        {
+            "recipes": recipes,
+            "all_tags": all_tags,
+            "q": q or "",
+            "ingredient": ingredient or "",
+            "tag": tag or "",
+            "base_query": base_query,
+        },
+    )
+
+
+@router.get("/recipes/{recipe_id}")
+def recipe_detail(
+    recipe_id: int, request: Request, session: Session = Depends(get_session)
+):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+    cookbook = session.get(Cookbook, recipe.cookbook_id) if recipe.cookbook_id else None
+    ingredient_lines = session.exec(
+        select(IngredientLine)
+        .where(IngredientLine.recipe_id == recipe_id)
+        .order_by(IngredientLine.position)
+    ).all()
+    tag_names = session.exec(
+        select(Tag.name)
+        .join(RecipeTag, RecipeTag.tag_id == Tag.id)
+        .where(RecipeTag.recipe_id == recipe_id)
+    ).all()
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "recipe_detail.html",
+        {
+            "recipe": recipe,
+            "cookbook": cookbook,
+            "ingredient_lines": ingredient_lines,
+            "tags": list(tag_names),
+        },
     )
 
 

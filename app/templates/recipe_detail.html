@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{{ recipe.title }}{% endblock %}
+{% block content %}
+<div id="recipe-detail" data-base-servings="{{ recipe.servings if recipe.servings else '' }}">
+  <h1>{{ recipe.title }}</h1>
+
+  <p class="recipe-meta">
+    {% if cookbook %}<a href="/cookbooks/{{ cookbook.id }}">{{ cookbook.title }}</a>{% else %}Unfiled{% endif %}
+    {% if recipe.page_number %}· page {{ recipe.page_number }}{% endif %}
+    {% if recipe.servings %}· serves {{ recipe.servings }}{% endif %}
+  </p>
+
+  {% if tags %}
+  <div class="tag-chips">
+    {% for t in tags %}<span class="tag-chip">{{ t }}</span>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if recipe.source_photos %}
+  <div class="thumb-strip">
+    {% for path in recipe.source_photos %}
+    <a href="{{ photo_url(path) }}" target="_blank">
+      <img src="{{ photo_url(path) }}" class="source-thumb" alt="Source photo">
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="scale-controls">
+    <button type="button" class="scale-btn" data-multiplier="0.5">×½</button>
+    <button type="button" class="scale-btn active" data-multiplier="1">×1</button>
+    <button type="button" class="scale-btn" data-multiplier="1.5">×1½</button>
+    <button type="button" class="scale-btn" data-multiplier="2">×2</button>
+    {% if recipe.servings %}
+    <label class="target-servings-label">Servings
+      <input type="number" id="target-servings" min="1" step="1" placeholder="{{ recipe.servings }}">
+    </label>
+    {% endif %}
+  </div>
+
+  <h2>Ingredients</h2>
+  <ul class="ingredient-view-list">
+    {% for line in ingredient_lines %}
+    <li class="ingredient-view-row">
+      <span class="ing-qty-display"
+            data-qty="{{ line.quantity if line.quantity is not none else '' }}"
+            data-unit="{{ line.unit or '' }}">{{ format_quantity(line.quantity, line.unit) }}</span>
+      {% if line.unit %}<span class="ing-unit-display">{{ line.unit }}</span>{% endif %}
+      <span class="ing-name-display">{{ line.name }}</span>
+      {% if line.note %}<span class="ing-note-display">({{ line.note }})</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+
+  <h2>Steps</h2>
+  <ol class="step-view-list">
+    {% for step in recipe.steps %}
+    <li>{{ step }}</li>
+    {% endfor %}
+  </ol>
+
+  {% if recipe.notes %}
+  <h2>Notes</h2>
+  <p class="recipe-notes">{{ recipe.notes }}</p>
+  {% endif %}
+
+  <div class="detail-actions">
+    <a href="/recipes/{{ recipe.id }}/edit" class="btn-secondary">Edit</a>
+    <form method="post" action="/recipes/{{ recipe.id }}/delete"
+          onsubmit="return confirm('Delete this recipe? This cannot be undone.');">
+      <button type="submit" class="btn-danger">Delete recipe</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

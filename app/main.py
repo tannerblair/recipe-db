@@ -11,6 +11,7 @@ from sqlalchemy import Engine
 from . import db, models  # noqa: F401 -- models import registers tables on SQLModel.metadata
 from .config import settings
 from .routers import cookbooks, recipes, shopping
+from .units import format_quantity
 
 BASE_DIR = Path(__file__).resolve().parent
 PHOTO_NAME_RE = re.compile(
@@ -24,6 +25,12 @@ def photo_url(relative_path: str) -> str:
 
 def cover_hue(title: str) -> int:
     return (sum(ord(c) for c in title) * 37) % 360
+
+
+def format_quantity_display(q: float | None, unit: str | None) -> str:
+    if q is None:
+        return ""
+    return format_quantity(q, unit)
 
 
 def create_app(*, engine: Engine | None = None) -> FastAPI:
@@ -41,6 +48,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app.state.templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
     app.state.templates.env.globals["photo_url"] = photo_url
     app.state.templates.env.globals["cover_hue"] = cover_hue
+    app.state.templates.env.globals["format_quantity"] = format_quantity_display
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 

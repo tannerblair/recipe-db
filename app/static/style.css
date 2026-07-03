@@ -310,3 +310,125 @@ form select {
 .step-row .step-text {
   flex: 1;
 }
+
+.search-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.search-form select {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+}
+
+.search-form input[type="text"] {
+  flex: 1;
+  margin: 0;
+}
+
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.tag-chip {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: #eee;
+  color: #333;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.tag-chip.active {
+  background: #2a6f4f;
+  color: #fff;
+}
+
+.recipe-meta {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.recipe-meta a {
+  color: inherit;
+}
+
+.scale-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.scale-btn {
+  border: 1px solid #999;
+  background: #fff;
+  border-radius: 6px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.scale-btn.active {
+  background: #2a6f4f;
+  color: #fff;
+  border-color: #2a6f4f;
+}
+
+.target-servings-label {
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.target-servings-label input {
+  width: 4.5rem;
+  padding: 0.4rem;
+}
+
+.ingredient-view-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.ingredient-view-row {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #eee;
+}
+
+.ing-qty-display {
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+
+.ing-note-display {
+  color: #666;
+}
+
+.step-view-list {
+  padding-left: 1.25rem;
+}
+
+.step-view-list li {
+  margin-bottom: 0.75rem;
+}
+
+.recipe-notes {
+  white-space: pre-wrap;
+}
+
+.detail-actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-top: 1.5rem;
+}

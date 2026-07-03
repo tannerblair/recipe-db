@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Recipes{% endblock %}
+{% block content %}
+<h1>Recipes</h1>
+
+<form method="get" action="/recipes" class="search-form" onsubmit="return prepareSearchForm(this);">
+  <select name="search-field" id="search-field">
+    <option value="q" {% if not ingredient %}selected{% endif %}>Title</option>
+    <option value="ingredient" {% if ingredient %}selected{% endif %}>Ingredient</option>
+  </select>
+  <input type="text" id="search-text" value="{{ q or ingredient }}" placeholder="Search…">
+  <input type="hidden" name="q" id="hidden-q">
+  <input type="hidden" name="ingredient" id="hidden-ingredient">
+  {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+  <button type="submit" class="btn-primary">Search</button>
+</form>
+
+{% if all_tags %}
+<div class="tag-chips">
+  {% for t in all_tags %}
+  <a class="tag-chip {% if tag == t.name %}active{% endif %}"
+     href="/recipes?{{ base_query }}{% if base_query %}&{% endif %}tag={{ t.name | urlencode }}">
+    {{ t.name }}
+  </a>
+  {% endfor %}
+  {% if tag %}
+  <a class="tag-chip clear-tag" href="/recipes?{{ base_query }}">Clear tag ✕</a>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if recipes %}
+<ul class="recipe-list">
+  {% for recipe in recipes %}
+  <li><a href="/recipes/{{ recipe.id }}">{{ recipe.title }}</a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">No recipes match your search.</p>
+{% endif %}
+{% endblock %}

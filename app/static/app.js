@@ -231,3 +231,113 @@ document.addEventListener("DOMContentLoaded", () => {
     populateForm(JSON.parse(initialDataEl.textContent || "{}"));
   }
 });
+
+function prepareSearchForm(form) {
+  const field = document.getElementById("search-field").value;
+  const text = document.getElementById("search-text").value.trim();
+  document.getElementById("hidden-q").value = field === "q" ? text : "";
+  document.getElementById("hidden-ingredient").value = field === "ingredient" ? text : "";
+  return true;
+}
+
+const UNIT_ALIASES = {
+  tsp: "tsp",
+  teaspoon: "tsp",
+  teaspoons: "tsp",
+  tbsp: "tbsp",
+  tablespoon: "tbsp",
+  tablespoons: "tbsp",
+  t: "tbsp",
+  cup: "cup",
+  cups: "cup",
+  c: "cup",
+  "fl oz": "fl oz",
+  pint: "pint",
+  quart: "quart",
+  l: "l",
+  liter: "l",
+  liters: "l",
+  litre: "l",
+  litres: "l",
+  ml: "ml",
+  milliliter: "ml",
+  milliliters: "ml",
+  g: "g",
+  gram: "g",
+  grams: "g",
+  kg: "kg",
+  kilogram: "kg",
+  kilograms: "kg",
+  oz: "oz",
+  ounce: "oz",
+  ounces: "oz",
+  lb: "lb",
+  lbs: "lb",
+  pound: "lb",
+  pounds: "lb",
+};
+const METRIC_UNITS = new Set(["g", "kg", "ml", "l"]);
+
+function canonicalUnit(unit) {
+  if (!unit) return null;
+  const lowered = unit.trim().toLowerCase().replace(/\s+/g, " ");
+  return UNIT_ALIASES[lowered] || null;
+}
+
+function gcd(a, b) {
+  return b === 0 ? a : gcd(b, a % b);
+}
+
+function formatMetricJs(q) {
+  const rounded = Math.round(q * 10) / 10;
+  if (Number.isInteger(rounded)) return String(rounded);
+  return rounded.toFixed(1);
+}
+
+function formatFractionJs(q) {
+  const eighths = Math.round(q * 8);
+  const whole = Math.floor(eighths / 8);
+  const remainder = eighths - whole * 8;
+  if (remainder === 0) return String(whole);
+  const divisor = gcd(remainder, 8);
+  const fracStr = `${remainder / divisor}/${8 / divisor}`;
+  return whole === 0 ? fracStr : `${whole} ${fracStr}`;
+}
+
+function formatQuantityJs(q, unit) {
+  const canonical = canonicalUnit(unit);
+  if (canonical && METRIC_UNITS.has(canonical)) {
+    return formatMetricJs(q);
+  }
+  return formatFractionJs(q);
+}
+
+function rescaleIngredients(multiplier) {
+  document.querySelectorAll(".ing-qty-display").forEach((el) => {
+    const raw = el.dataset.qty;
+    if (raw === "") return;
+    const scaled = parseFloat(raw) * multiplier;
+    el.textContent = formatQuantityJs(scaled, el.dataset.unit || null);
+  });
+}
+
+document.querySelectorAll(".scale-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const multiplier = parseFloat(btn.dataset.multiplier);
+    rescaleIngredients(multiplier);
+    document.querySelectorAll(".scale-btn").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+    });
+    const targetInput = document.getElementById("target-servings");
+    if (targetInput) targetInput.value = "";
+  });
+});
+
+document.getElementById("target-servings")?.addEventListener("input", (event) => {
+  const detailRoot = document.getElementById("recipe-detail");
+  const baseServings = detailRoot ? parseFloat(detailRoot.dataset.baseServings) : NaN;
+  const target = parseFloat(event.target.value);
+  if (!target || !baseServings) return;
+  rescaleIngredients(target / baseServings);
+  document.querySelectorAll(".scale-btn").forEach((btn) => btn.classList.remove("active"));
+});

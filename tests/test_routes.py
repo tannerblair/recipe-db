@@ -248,3 +248,101 @@ def test_delete_recipe_cascades_ingredients_and_tags(client, engine):
 def test_delete_recipe_404(client):
     resp = client.post("/recipes/999/delete")
     assert resp.status_code == 404
+
+
+def _create_recipe(client, **overrides):
+    payload = {
+        "title": "Recipe",
+        "servings": None,
+        "page_number": None,
+        "cookbook_id": None,
+        "notes": None,
+        "tags": [],
+        "ingredients": [],
+        "steps": [],
+        "source_photos": [],
+    }
+    payload.update(overrides)
+    resp = client.post("/api/recipes", json=payload)
+    assert resp.status_code == 200
+    return resp.json()["id"]
+
+
+def _seed_search_recipes(client):
+    tomato_soup_id = _create_recipe(
+        client,
+        title="Tomato Soup",
+        tags=["soup"],
+        ingredients=[
+            {"quantity": 1.0, "unit": "cup", "name": "onion", "note": None},
+            {"quantity": 2.0, "unit": "cup", "name": "tomato", "note": None},
+        ],
+        steps=["Simmer everything."],
+    )
+    veggie_stew_id = _create_recipe(
+        client,
+        title="Veggie Stew",
+        tags=["soup"],
+        ingredients=[{"quantity": 1.0, "unit": "cup", "name": "carrot", "note": None}],
+    )
+    onion_rings_id = _create_recipe(
+        client,
+        title="Onion Rings",
+        tags=["snack"],
+        ingredients=[{"quantity": 3.0, "unit": None, "name": "onion", "note": "sliced"}],
+    )
+    return tomato_soup_id, veggie_stew_id, onion_rings_id
+
+
+def test_recipes_list_filter_by_title(client):
+    _seed_search_recipes(client)
+
+    resp = client.get("/recipes", params={"q": "tomato"})
+    assert resp.status_code == 200
+    assert "Tomato Soup" in resp.text
+    assert "Veggie Stew" not in resp.text
+    assert "Onion Rings" not in resp.text
+
+
+def test_recipes_list_filter_by_ingredient(client):
+    _seed_search_recipes(client)
+
+    resp = client.get("/recipes", params={"ingredient": "onion"})
+    assert resp.status_code == 200
+    assert "Tomato Soup" in resp.text
+    assert "Onion Rings" in resp.text
+    assert "Veggie Stew" not in resp.text
+
+
+def test_recipes_list_filter_by_tag_and_ingredient_combined(client):
+    _seed_search_recipes(client)
+
+    resp = client.get("/recipes", params={"tag": "soup", "ingredient": "onion"})
+    assert resp.status_code == 200
+    assert "Tomato Soup" in resp.text
+    assert "Veggie Stew" not in resp.text
+    assert "Onion Rings" not in resp.text
+
+
+def test_recipes_list_no_results(client):
+    _seed_search_recipes(client)
+
+    resp = client.get("/recipes", params={"q": "nonexistentxyz"})
+    assert resp.status_code == 200
+    assert "No recipes match your search" in resp.text
+
+
+def test_recipe_detail_200_with_fields(client):
+    tomato_soup_id, _, _ = _seed_search_recipes(client)
+
+    resp = client.get(f"/recipes/{tomato_soup_id}")
+    assert resp.status_code == 200
+    assert "Tomato Soup" in resp.text
+    assert "onion" in resp.text
+    assert "Simmer everything." in resp.text
+    assert "soup" in resp.text
+
+
+def test_recipe_detail_404(client):
+    resp = client.get("/recipes/999")
+    assert resp.status_code == 404
