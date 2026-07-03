@@ -312,7 +312,10 @@ function formatQuantityJs(q, unit) {
   return formatFractionJs(q);
 }
 
+let currentMultiplier = 1;
+
 function rescaleIngredients(multiplier) {
+  currentMultiplier = multiplier;
   document.querySelectorAll(".ing-qty-display").forEach((el) => {
     const raw = el.dataset.qty;
     if (raw === "") return;
@@ -340,4 +343,56 @@ document.getElementById("target-servings")?.addEventListener("input", (event) =>
   if (!target || !baseServings) return;
   rescaleIngredients(target / baseServings);
   document.querySelectorAll(".scale-btn").forEach((btn) => btn.classList.remove("active"));
+});
+
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.remove("hidden");
+  setTimeout(() => toast.classList.add("hidden"), 2000);
+}
+
+document.getElementById("add-to-shopping-btn")?.addEventListener("click", async () => {
+  const detailRoot = document.getElementById("recipe-detail");
+  const recipeId = detailRoot ? parseInt(detailRoot.dataset.recipeId, 10) : null;
+  if (!recipeId) return;
+  const resp = await fetch("/api/shopping-list/add", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ recipe_id: recipeId, multiplier: currentMultiplier }),
+  });
+  showToast(resp.ok ? "Added to shopping list." : "Could not add to shopping list.");
+});
+
+document.getElementById("copy-text-btn")?.addEventListener("click", async () => {
+  const resp = await fetch("/api/shopping-list/text");
+  const text = await resp.text();
+  const modal = document.getElementById("copy-modal");
+  const textarea = document.getElementById("copy-textarea");
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Copied to clipboard.");
+      return;
+    } catch (err) {
+      // Fall through to the textarea fallback below.
+    }
+  }
+
+  textarea.value = text;
+  modal.classList.remove("hidden");
+  textarea.focus();
+  textarea.select();
+});
+
+document.getElementById("select-all-btn")?.addEventListener("click", () => {
+  const textarea = document.getElementById("copy-textarea");
+  textarea.focus();
+  textarea.select();
+});
+
+document.getElementById("close-modal-btn")?.addEventListener("click", () => {
+  document.getElementById("copy-modal").classList.add("hidden");
 });

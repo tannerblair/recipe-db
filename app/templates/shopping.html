@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Shopping List{% endblock %}
+{% block content %}
+<h1>Shopping List</h1>
+
+<form method="post" action="/shopping-list/manual-add" class="manual-add-form">
+  <input type="text" name="text" placeholder="Add item… e.g. 2 lb chicken thighs" required>
+  <button type="submit" class="btn-primary">Add</button>
+</form>
+
+<div class="shopping-actions">
+  <button type="button" id="copy-text-btn" class="btn-secondary">Copy as text</button>
+  <form method="post" action="/shopping-list/clear-checked" class="inline-form">
+    <button type="submit" class="btn-secondary">Clear checked</button>
+  </form>
+  <form method="post" action="/shopping-list/clear-all" class="inline-form"
+        onsubmit="return confirm('Clear the entire shopping list? This cannot be undone.');">
+    <button type="submit" class="btn-danger">Clear all</button>
+  </form>
+</div>
+
+{% if items %}
+<ul class="shopping-list">
+  {% for item in items %}
+  <li class="shopping-item {% if item.checked %}checked{% endif %}">
+    <form method="post" action="/shopping-list/{{ item.id }}/toggle" class="toggle-form">
+      <button type="submit" class="toggle-btn">
+        <span class="check-box">{% if item.checked %}✓{% endif %}</span>
+        <span class="item-name">{{ item.name }}</span>
+        {% if item.quantity is not none %}
+        <span class="item-qty">{{ format_quantity(item.quantity, item.unit) }}{% if item.unit %} {{ item.unit }}{% endif %}</span>
+        {% endif %}
+      </button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">Your shopping list is empty.</p>
+{% endif %}
+
+<div id="copy-modal" class="modal hidden">
+  <div class="modal-content">
+    <h2>Copy shopping list</h2>
+    <textarea id="copy-textarea" readonly rows="10"></textarea>
+    <div class="modal-actions">
+      <button type="button" id="select-all-btn" class="btn-secondary">Select all</button>
+      <button type="button" id="close-modal-btn" class="btn-secondary">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}

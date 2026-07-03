@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ recipe.title }}{% endblock %}
 {% block content %}
-<div id="recipe-detail" data-base-servings="{{ recipe.servings if recipe.servings else '' }}">
+<div id="recipe-detail" data-recipe-id="{{ recipe.id }}" data-base-servings="{{ recipe.servings if recipe.servings else '' }}">
   <h1>{{ recipe.title }}</h1>
 
   <p class="recipe-meta">
@@ -38,6 +38,8 @@
     {% endif %}
   </div>
 
+  <button type="button" id="add-to-shopping-btn" class="btn-primary">Add to shopping list</button>
+
   <h2>Ingredients</h2>
   <ul class="ingredient-view-list">
     {% for line in ingredient_lines %}
@@ -72,4 +74,5 @@
     </form>
   </div>
 </div>
+<div id="toast" class="toast hidden"></div>
 {% endblock %}
