@@ -16,7 +16,9 @@
     <input type="file" name="cover" accept="image/*" capture="environment">
   </label>
   {% if cookbook and cookbook.cover_image %}
-    <img class="current-cover" src="{{ photo_url(cookbook.cover_image) }}" alt="Current cover">
+    <img class="current-cover" id="current-cover-img" src="{{ photo_url(cookbook.cover_image) }}" alt="Current cover">
+    <button type="button" id="crop-cover-btn" class="btn-secondary"
+            data-source="{{ cookbook.cover_image }}" data-cookbook-id="{{ cookbook.id }}">Crop cover</button>
   {% endif %}
   <button type="submit" class="btn-primary">Save</button>
 </form>
@@ -27,4 +29,6 @@
   <button type="submit" class="btn-danger">Delete cookbook</button>
 </form>
 {% endif %}
+
+{% include "_crop_modal.html" %}
 {% endblock %}

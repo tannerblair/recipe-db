@@ -409,3 +409,122 @@ def test_recipe_detail_200_with_fields(client):
 def test_recipe_detail_404(client):
     resp = client.get("/recipes/999")
     assert resp.status_code == 404
+
+
+def test_crop_photo_updates_cookbook_cover(client, engine):
+    cookbook_resp = client.post(
+        "/cookbooks/new",
+        data={"title": "Crop Test Book"},
+        files={"cover": ("cover.png", _make_png_bytes(), "image/png")},
+        follow_redirects=False,
+    )
+    cookbook_id = int(cookbook_resp.headers["location"].rsplit("/", 1)[-1])
+    detail = client.get(f"/cookbooks/{cookbook_id}")
+    cover_photo_path = "photos/" + detail.text.split('src="/photos/')[1].split('"')[0]
+
+    resp = client.post(
+        "/api/photos/crop",
+        json={
+            "source_path": cover_photo_path,
+            "box": [0, 0, 5, 5],
+            "angle": 0,
+            "target": "cookbook_cover",
+            "target_id": cookbook_id,
+        },
+    )
+    assert resp.status_code == 200
+    new_path = resp.json()["path"]
+    assert new_path != cover_photo_path
+
+    with Session(engine) as verify_session:
+        cookbook = verify_session.get(Cookbook, cookbook_id)
+        assert cookbook.cover_image == new_path
+
+
+def test_crop_photo_updates_recipe_thumbnail(client, engine):
+    cookbook_resp = client.post(
+        "/cookbooks/new",
+        data={"title": "Another Book"},
+        files={"cover": ("cover.png", _make_png_bytes(), "image/png")},
+        follow_redirects=False,
+    )
+    detail = client.get(cookbook_resp.headers["location"])
+    photo_path = "photos/" + detail.text.split('src="/photos/')[1].split('"')[0]
+
+    recipe_id = _create_recipe(client, title="Thumbnail Test Recipe")
+
+    resp = client.post(
+        "/api/photos/crop",
+        json={
+            "source_path": photo_path,
+            "box": [0, 0, 5, 5],
+            "angle": 90,
+            "target": "recipe_thumbnail",
+            "target_id": recipe_id,
+        },
+    )
+    assert resp.status_code == 200
+    new_path = resp.json()["path"]
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.thumbnail == new_path
+
+
+def test_crop_photo_without_target_id_only_returns_path(client, engine):
+    cookbook_resp = client.post(
+        "/cookbooks/new",
+        data={"title": "Unsaved Recipe Photo Book"},
+        files={"cover": ("cover.png", _make_png_bytes(), "image/png")},
+        follow_redirects=False,
+    )
+    detail = client.get(cookbook_resp.headers["location"])
+    photo_path = "photos/" + detail.text.split('src="/photos/')[1].split('"')[0]
+
+    resp = client.post(
+        "/api/photos/crop",
+        json={
+            "source_path": photo_path,
+            "box": [0, 0, 5, 5],
+            "angle": 0,
+            "target": "recipe_thumbnail",
+        },
+    )
+    assert resp.status_code == 200
+    assert "path" in resp.json()
+
+
+def test_crop_photo_invalid_source_path_400(client):
+    resp = client.post(
+        "/api/photos/crop",
+        json={
+            "source_path": "photos/../../etc/passwd",
+            "box": [0, 0, 5, 5],
+            "angle": 0,
+            "target": "cookbook_cover",
+        },
+    )
+    assert resp.status_code == 400
+
+
+def test_crop_photo_missing_target_id_404(client):
+    cookbook_resp = client.post(
+        "/cookbooks/new",
+        data={"title": "Yet Another Book"},
+        files={"cover": ("cover.png", _make_png_bytes(), "image/png")},
+        follow_redirects=False,
+    )
+    detail = client.get(cookbook_resp.headers["location"])
+    photo_path = "photos/" + detail.text.split('src="/photos/')[1].split('"')[0]
+
+    resp = client.post(
+        "/api/photos/crop",
+        json={
+            "source_path": photo_path,
+            "box": [0, 0, 5, 5],
+            "angle": 0,
+            "target": "cookbook_cover",
+            "target_id": 999,
+        },
+    )
+    assert resp.status_code == 404

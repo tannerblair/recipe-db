@@ -1,4 +1,5 @@
 import json
+from typing import Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -32,9 +33,18 @@ class RecipeIn(BaseModel):
     ingredients: list[IngredientIn] = []
     steps: list[str] = []
     source_photos: list[str] = []
+    thumbnail: str | None = None
     overall_rating: int | None = None
     taste_rating: int | None = None
     effort_rating: int | None = None
+
+
+class CropRequest(BaseModel):
+    source_path: str
+    box: tuple[int, int, int, int]
+    angle: int = 0
+    target: Literal["cookbook_cover", "recipe_thumbnail"]
+    target_id: int | None = None
 
 
 def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
@@ -186,6 +196,7 @@ def edit_recipe_form(
         ],
         "steps": recipe.steps,
         "source_photos": recipe.source_photos,
+        "thumbnail": recipe.thumbnail,
         "overall_rating": recipe.overall_rating,
         "taste_rating": recipe.taste_rating,
         "effort_rating": recipe.effort_rating,
@@ -231,6 +242,7 @@ def create_recipe(payload: RecipeIn, session: Session = Depends(get_session)):
         notes=payload.notes,
         steps=payload.steps,
         source_photos=payload.source_photos,
+        thumbnail=payload.thumbnail,
         overall_rating=payload.overall_rating,
         taste_rating=payload.taste_rating,
         effort_rating=payload.effort_rating,
@@ -271,6 +283,7 @@ def update_recipe(
     recipe.notes = payload.notes
     recipe.steps = payload.steps
     recipe.source_photos = payload.source_photos
+    recipe.thumbnail = payload.thumbnail
     recipe.overall_rating = payload.overall_rating
     recipe.taste_rating = payload.taste_rating
     recipe.effort_rating = payload.effort_rating
@@ -291,6 +304,31 @@ def update_recipe(
     _sync_tags(session, recipe_id, payload.tags)
     session.commit()
     return {"id": recipe.id}
+
+
+@router.post("/api/photos/crop")
+def crop_photo(payload: CropRequest, session: Session = Depends(get_session)):
+    try:
+        new_path = images.crop_and_rotate(payload.source_path, payload.box, payload.angle)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    if payload.target_id is not None:
+        if payload.target == "cookbook_cover":
+            cookbook = session.get(Cookbook, payload.target_id)
+            if cookbook is None:
+                raise HTTPException(status_code=404)
+            cookbook.cover_image = new_path
+            session.add(cookbook)
+        else:
+            recipe = session.get(Recipe, payload.target_id)
+            if recipe is None:
+                raise HTTPException(status_code=404)
+            recipe.thumbnail = new_path
+            session.add(recipe)
+        session.commit()
+
+    return {"path": new_path}
 
 
 @router.post("/recipes/{recipe_id}/delete")

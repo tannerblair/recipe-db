@@ -89,6 +89,10 @@ function renderThumbnails(paths) {
   container.innerHTML = "";
   (paths || []).forEach((path) => {
     const url = "/photos/" + path.split("/").pop();
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "source-thumb-wrapper";
+
     const link = document.createElement("a");
     link.href = url;
     link.target = "_blank";
@@ -96,8 +100,40 @@ function renderThumbnails(paths) {
     img.src = url;
     img.className = "source-thumb";
     link.appendChild(img);
-    container.appendChild(link);
+    wrapper.appendChild(link);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "thumb-select-btn";
+    btn.textContent = "Set as thumbnail";
+    btn.addEventListener("click", () => {
+      const recipeIdRaw = document.getElementById("f-recipe-id").value;
+      const targetId = recipeIdRaw ? parseInt(recipeIdRaw, 10) : null;
+      openCropModal(path, "recipe_thumbnail", targetId, (newPath) => {
+        document.getElementById("f-thumbnail").value = newPath;
+        renderThumbnailPreview();
+      });
+    });
+    wrapper.appendChild(btn);
+
+    container.appendChild(wrapper);
   });
+}
+
+function renderThumbnailPreview() {
+  const wrapper = document.getElementById("thumbnail-preview-wrapper");
+  if (!wrapper) return;
+  const thumbnail = document.getElementById("f-thumbnail")?.value || "";
+  wrapper.innerHTML = "";
+  if (!thumbnail) return;
+  const label = document.createElement("div");
+  label.className = "hint";
+  label.textContent = "Current thumbnail:";
+  wrapper.appendChild(label);
+  const img = document.createElement("img");
+  img.src = "/photos/" + thumbnail.split("/").pop();
+  img.className = "source-thumb";
+  wrapper.appendChild(img);
 }
 
 function wireStarRating(containerId) {
@@ -153,7 +189,9 @@ function populateForm(data) {
   document.getElementById("f-notes").value = data.notes || "";
   document.getElementById("f-recipe-id").value = data.id || "";
   document.getElementById("f-source-photos").value = JSON.stringify(data.source_photos || []);
+  document.getElementById("f-thumbnail").value = data.thumbnail || "";
   renderThumbnails(data.source_photos || []);
+  renderThumbnailPreview();
   setStarRating(document.getElementById("f-overall-rating"), data.overall_rating ?? null);
   setStarRating(document.getElementById("f-taste-rating"), data.taste_rating ?? null);
   setSegmentedControl(document.getElementById("f-effort-rating"), data.effort_rating ?? null);
@@ -211,6 +249,7 @@ function serializeForm() {
     ingredients: ingredients,
     steps: steps,
     source_photos: JSON.parse(document.getElementById("f-source-photos").value || "[]"),
+    thumbnail: document.getElementById("f-thumbnail").value || null,
     overall_rating: ratingValue("f-overall-rating"),
     taste_rating: ratingValue("f-taste-rating"),
     effort_rating: ratingValue("f-effort-rating"),
@@ -481,4 +520,182 @@ document.getElementById("select-all-btn")?.addEventListener("click", () => {
 
 document.getElementById("close-modal-btn")?.addEventListener("click", () => {
   document.getElementById("copy-modal").classList.add("hidden");
+});
+
+// --- crop/rotate modal -------------------------------------------------------
+
+const CROP_MAX_DISPLAY = 320;
+
+const cropState = {
+  img: null,
+  naturalWidth: 0,
+  naturalHeight: 0,
+  rotation: 0,
+  scale: 1,
+  selection: null,
+  sourcePath: null,
+  target: null,
+  targetId: null,
+  onApply: null,
+};
+
+function openCropModal(sourcePath, target, targetId, onApply) {
+  cropState.sourcePath = sourcePath;
+  cropState.target = target;
+  cropState.targetId = targetId;
+  cropState.rotation = 0;
+  cropState.selection = null;
+  cropState.onApply = onApply;
+
+  const img = new Image();
+  img.onload = () => {
+    cropState.img = img;
+    cropState.naturalWidth = img.naturalWidth;
+    cropState.naturalHeight = img.naturalHeight;
+    drawCropCanvas();
+  };
+  img.src = "/photos/" + sourcePath.split("/").pop();
+
+  document.getElementById("crop-modal")?.classList.remove("hidden");
+}
+
+function rotatedDimensions() {
+  const swapped = cropState.rotation === 90 || cropState.rotation === 270;
+  return swapped
+    ? { width: cropState.naturalHeight, height: cropState.naturalWidth }
+    : { width: cropState.naturalWidth, height: cropState.naturalHeight };
+}
+
+function drawBaseImage() {
+  const canvas = document.getElementById("crop-canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((cropState.rotation * Math.PI) / 180);
+  const drawW = cropState.naturalWidth * cropState.scale;
+  const drawH = cropState.naturalHeight * cropState.scale;
+  ctx.drawImage(cropState.img, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+}
+
+function drawSelectionOverlay() {
+  if (!cropState.selection) return;
+  const canvas = document.getElementById("crop-canvas");
+  const ctx = canvas.getContext("2d");
+  const { x, y, w, h } = cropState.selection;
+  ctx.save();
+  ctx.strokeStyle = "#2a6f4f";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = "rgba(42, 111, 79, 0.15)";
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+
+function redrawCropCanvas() {
+  drawBaseImage();
+  drawSelectionOverlay();
+}
+
+function drawCropCanvas() {
+  const canvas = document.getElementById("crop-canvas");
+  const { width, height } = rotatedDimensions();
+  const scale = Math.min(CROP_MAX_DISPLAY / width, CROP_MAX_DISPLAY / height, 1);
+  cropState.scale = scale;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  redrawCropCanvas();
+}
+
+function getCanvasPoint(canvas, event) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+(function wireCropCanvasDrag() {
+  const canvas = document.getElementById("crop-canvas");
+  if (!canvas) return;
+  let dragStart = null;
+
+  canvas.addEventListener("pointerdown", (event) => {
+    dragStart = getCanvasPoint(canvas, event);
+    canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (!dragStart) return;
+    const current = getCanvasPoint(canvas, event);
+    cropState.selection = {
+      x: Math.min(dragStart.x, current.x),
+      y: Math.min(dragStart.y, current.y),
+      w: Math.abs(current.x - dragStart.x),
+      h: Math.abs(current.y - dragStart.y),
+    };
+    redrawCropCanvas();
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    dragStart = null;
+  });
+})();
+
+document.getElementById("crop-rotate-left-btn")?.addEventListener("click", () => {
+  cropState.rotation = (cropState.rotation + 270) % 360;
+  cropState.selection = null;
+  drawCropCanvas();
+});
+
+document.getElementById("crop-rotate-right-btn")?.addEventListener("click", () => {
+  cropState.rotation = (cropState.rotation + 90) % 360;
+  cropState.selection = null;
+  drawCropCanvas();
+});
+
+document.getElementById("crop-cancel-btn")?.addEventListener("click", () => {
+  document.getElementById("crop-modal").classList.add("hidden");
+});
+
+document.getElementById("crop-apply-btn")?.addEventListener("click", async () => {
+  const selection = cropState.selection;
+  if (!selection || selection.w < 5 || selection.h < 5) {
+    alert("Drag a rectangle on the photo to select the crop area.");
+    return;
+  }
+  const scale = cropState.scale;
+  const box = [
+    Math.round(selection.x / scale),
+    Math.round(selection.y / scale),
+    Math.round((selection.x + selection.w) / scale),
+    Math.round((selection.y + selection.h) / scale),
+  ];
+
+  const resp = await fetch("/api/photos/crop", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source_path: cropState.sourcePath,
+      box: box,
+      angle: cropState.rotation,
+      target: cropState.target,
+      target_id: cropState.targetId,
+    }),
+  });
+  if (!resp.ok) {
+    alert("Could not crop the photo. Please try again.");
+    return;
+  }
+  const data = await resp.json();
+  document.getElementById("crop-modal").classList.add("hidden");
+  if (cropState.onApply) cropState.onApply(data.path);
+});
+
+document.getElementById("crop-cover-btn")?.addEventListener("click", () => {
+  const btn = document.getElementById("crop-cover-btn");
+  const sourcePath = btn.dataset.source;
+  const cookbookId = parseInt(btn.dataset.cookbookId, 10);
+  openCropModal(sourcePath, "cookbook_cover", cookbookId, (newPath) => {
+    document.getElementById("current-cover-img").src = "/photos/" + newPath.split("/").pop();
+    btn.dataset.source = newPath;
+  });
 });

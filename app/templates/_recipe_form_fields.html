@@ -30,6 +30,7 @@
   </label>
 
   <div id="source-photos-thumbs" class="thumb-strip"></div>
+  <div id="thumbnail-preview-wrapper" class="thumbnail-preview-wrapper"></div>
 
   <h2>Ingredients</h2>
   <div class="ingredient-table-wrapper">
@@ -80,4 +81,7 @@
 
   <input type="hidden" id="f-recipe-id">
   <input type="hidden" id="f-source-photos" value="[]">
+  <input type="hidden" id="f-thumbnail" value="">
 </div>
+
+{% include "_crop_modal.html" %}
