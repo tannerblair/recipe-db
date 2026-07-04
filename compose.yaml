@@ -1,6 +1,8 @@
 services:
   recipe-db:
-    build: .
+    build:
+      context: .
+      dockerfile: Containerfile
     image: localhost/recipe-db:latest
     ports:
       - "8176:8176"
