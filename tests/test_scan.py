@@ -139,3 +139,90 @@ def test_api_scan_rejects_invalid_image(client, monkeypatch):
     resp = client.post("/api/scan", files=files)
 
     assert resp.status_code == 400
+
+
+# --- route tests for POST /api/scan-local -----------------------------------
+
+
+def test_api_scan_local_happy_path(client, monkeypatch):
+    from app import local_ocr
+
+    monkeypatch.setattr(local_ocr, "extract_text", lambda img: "Tomato Soup\nSERVES 4\n")
+
+    files = [("photos", ("page1.png", _make_png_bytes(), "image/png"))]
+    resp = client.post("/api/scan-local", files=files)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["parsed"]["title"] == "Tomato Soup"
+    assert body["parsed"]["servings"] == 4
+    assert len(body["source_photos"]) == 1
+    assert body["source_photos"][0].startswith("photos/")
+
+
+def test_api_scan_local_never_fails_on_blank_text(client, monkeypatch):
+    from app import local_ocr
+
+    monkeypatch.setattr(local_ocr, "extract_text", lambda img: "")
+
+    files = [("photos", ("page1.png", _make_png_bytes(), "image/png"))]
+    resp = client.post("/api/scan-local", files=files)
+
+    assert resp.status_code == 200
+    assert resp.json()["parsed"]["title"] == ""
+
+
+def test_api_scan_local_rejects_invalid_image(client):
+    files = [("photos", ("not-an-image.png", b"not an image", "image/png"))]
+    resp = client.post("/api/scan-local", files=files)
+
+    assert resp.status_code == 400
+
+
+# --- route tests for POST /api/scan-escalate ---------------------------------
+
+
+def test_api_scan_escalate_happy_path(client, monkeypatch):
+    monkeypatch.setattr(claude, "scan_photos", lambda images: FAKE_PARSED)
+
+    scan_files = [("photos", ("page1.png", _make_png_bytes(), "image/png"))]
+    local_resp = client.post("/api/scan-local", files=scan_files)
+    source_photos = local_resp.json()["source_photos"]
+
+    resp = client.post("/api/scan-escalate", json={"source_photos": source_photos})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["parsed"]["title"] == "Tomato Soup"
+    assert body["source_photos"] == source_photos
+
+
+def test_api_scan_escalate_error_returns_502(client, monkeypatch):
+    def raise_scan_error(images):
+        raise claude.ScanError("The page could not be parsed. Enter the recipe manually.")
+
+    monkeypatch.setattr(claude, "scan_photos", raise_scan_error)
+
+    scan_files = [("photos", ("page1.png", _make_png_bytes(), "image/png"))]
+    local_resp = client.post("/api/scan-local", files=scan_files)
+    source_photos = local_resp.json()["source_photos"]
+
+    resp = client.post("/api/scan-escalate", json={"source_photos": source_photos})
+
+    assert resp.status_code == 502
+    assert resp.json()["source_photos"] == source_photos
+
+
+def test_api_scan_escalate_rejects_invalid_source_path(client):
+    resp = client.post(
+        "/api/scan-escalate", json={"source_photos": ["photos/../../etc/passwd"]}
+    )
+    assert resp.status_code == 400
+
+
+def test_api_scan_escalate_missing_photo_400(client):
+    resp = client.post(
+        "/api/scan-escalate",
+        json={"source_photos": ["photos/00000000-0000-0000-0000-000000000000.jpg"]},
+    )
+    assert resp.status_code == 400
