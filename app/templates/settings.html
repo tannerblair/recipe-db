@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+
+<h2>Export</h2>
+<p class="hint">Download your entire cookbook/recipe library, including every photo, as a
+single file. Keep it somewhere safe as a backup, or move it to another server.</p>
+<a href="/api/export" class="btn-primary">Download export</a>
+
+<h2>Import</h2>
+<p class="hint">Import from another server's export. Existing cookbooks and tags are matched
+by name and reused; recipes that already exist (same title and cookbook) are skipped, never
+overwritten or duplicated.</p>
+<input type="file" id="import-file-input" accept=".zip">
+<button type="button" id="import-preview-btn" class="btn-secondary" disabled>Preview import</button>
+
+<div id="import-summary" class="import-summary hidden">
+  <p id="import-summary-text"></p>
+  <button type="button" id="import-confirm-btn" class="btn-primary">Confirm import</button>
+  <button type="button" id="import-cancel-btn" class="btn-secondary">Cancel</button>
+</div>
+{% endblock %}

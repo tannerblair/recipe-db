@@ -798,3 +798,52 @@ applyRecipesViewMode(localStorage.getItem(RECIPES_VIEW_KEY) || "list");
   const initialIndex = hashMatch ? parseInt(hashMatch[1], 10) - 1 : 0;
   showStep(initialIndex);
 })();
+
+// --- settings: export/import ---------------------------------------------------
+
+let pendingImportFile = null;
+
+document.getElementById("import-file-input")?.addEventListener("change", (event) => {
+  pendingImportFile = event.target.files[0] || null;
+  document.getElementById("import-preview-btn").disabled = !pendingImportFile;
+  document.getElementById("import-summary")?.classList.add("hidden");
+});
+
+async function postImport(dryRun) {
+  const formData = new FormData();
+  formData.append("archive", pendingImportFile);
+  formData.append("dry_run", dryRun ? "true" : "false");
+  const resp = await fetch("/api/import", { method: "POST", body: formData });
+  const data = await resp.json();
+  if (!resp.ok) {
+    alert(data.detail || "Import failed.");
+    return null;
+  }
+  return data;
+}
+
+document.getElementById("import-preview-btn")?.addEventListener("click", async () => {
+  if (!pendingImportFile) return;
+  const data = await postImport(true);
+  if (!data) return;
+  document.getElementById("import-summary-text").textContent =
+    `${data.cookbooks_created} cookbook(s), ${data.tags_created} tag(s), and ` +
+    `${data.recipes_created} recipe(s) will be added. ${data.recipes_skipped} recipe(s) ` +
+    "already exist and will be skipped.";
+  document.getElementById("import-summary").classList.remove("hidden");
+});
+
+document.getElementById("import-confirm-btn")?.addEventListener("click", async () => {
+  const data = await postImport(false);
+  if (!data) return;
+  alert("Import complete.");
+  window.location.href = "/";
+});
+
+document.getElementById("import-cancel-btn")?.addEventListener("click", () => {
+  pendingImportFile = null;
+  const fileInput = document.getElementById("import-file-input");
+  fileInput.value = "";
+  document.getElementById("import-preview-btn").disabled = true;
+  document.getElementById("import-summary")?.classList.add("hidden");
+});

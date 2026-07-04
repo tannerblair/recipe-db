@@ -894,3 +894,27 @@ select {
   color: var(--muted);
   white-space: nowrap;
 }
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.settings-link {
+  font-size: 1.3rem;
+  text-decoration: none;
+  color: var(--fg);
+  line-height: 1;
+}
+
+.import-summary {
+  background: var(--chip-bg);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.import-summary p {
+  margin-top: 0;
+}

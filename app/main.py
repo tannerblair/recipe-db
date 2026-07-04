@@ -10,7 +10,7 @@ from sqlalchemy import Engine
 
 from . import db, models  # noqa: F401 -- models import registers tables on SQLModel.metadata
 from .config import settings
-from .routers import cookbooks, recipes, shopping
+from .routers import cookbooks, recipes, settings as settings_router, shopping
 from .units import format_quantity
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -80,6 +80,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app.include_router(cookbooks.router)
     app.include_router(recipes.router)
     app.include_router(shopping.router)
+    app.include_router(settings_router.router)
 
     @app.get("/healthz")
     def healthz() -> dict[str, bool]:
