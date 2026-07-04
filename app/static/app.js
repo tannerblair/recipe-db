@@ -660,13 +660,30 @@ document.querySelectorAll(".auto-submit").forEach((el) => {
 
 // Free-text search fields auto-submit too, but debounced -- submitting on every
 // keystroke would reload the page mid-word, so wait for a short pause in typing instead.
+// The submit is a full page navigation, which drops focus -- so remember that this field
+// had it, and restore focus (cursor at the end) once the reloaded page comes back up.
 document.querySelectorAll(".debounce-submit").forEach((el) => {
   let timer = null;
   el.addEventListener("input", () => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => el.form.requestSubmit(), 400);
+    timer = window.setTimeout(() => {
+      sessionStorage.setItem("refocus-field", el.id);
+      el.form.requestSubmit();
+    }, 400);
   });
 });
+
+(() => {
+  const refocusId = sessionStorage.getItem("refocus-field");
+  if (!refocusId) return;
+  sessionStorage.removeItem("refocus-field");
+  const field = document.getElementById(refocusId);
+  if (field) {
+    field.focus();
+    const end = field.value.length;
+    field.setSelectionRange(end, end);
+  }
+})();
 
 const EFFORT_RANGE_LABELS = { 1: "Low", 2: "Medium-Low", 3: "Medium", 4: "Medium-High", 5: "High" };
 

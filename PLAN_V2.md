@@ -909,3 +909,28 @@ click.
   (`?q=chili`) still returns correct results against the unchanged backend.
 - Not verified by me: the live debounce timing and drag-release auto-submit feel right in an
   actual browser — no automation available here, same caveat as M26's slider-drag interaction.
+
+### Bug found in real use — debounced search reload stole keyboard focus
+
+Confirmed the M26 caveat above wasn't idle worry: the owner tried it live and the debounced
+search-text auto-submit (M27) reloads the page after the 400ms pause, which is a real page
+navigation — the browser tears down and rebuilds the DOM, so whatever had focus (the search box
+the owner was still looking at) loses it. Mid-typing-pause reloads kept kicking focus out from
+under them, breaking the "keep typing" flow the whole feature was supposed to enable.
+
+**Fix:** right before the debounced `requestSubmit()` fires, stash which field triggered it in
+`sessionStorage` (`sessionStorage.setItem("refocus-field", el.id)`). `sessionStorage` survives a
+same-tab navigation, so once the reloaded page's `app.js` runs, it checks for that key, and if
+present, focuses the matching field and moves the cursor to the end of its text (not the
+default start-of-field position) via `setSelectionRange()`, then clears the key so it doesn't
+fire again on some unrelated future page load. Scoped only to `.debounce-submit` fields (just the
+search box) — the other auto-submitting controls (star picker, checkboxes, sliders, selects) are
+single discrete actions, not something the owner is "mid-typing" through, so losing focus after
+one of those isn't the same kind of disruptive and doesn't need the same treatment.
+
+**Verify**
+- `pytest -q` green (124 passed, unchanged — pure client-side behavior fix, no route touched).
+- Not independently re-verified live (no browser automation here); reasoned through the
+  sessionStorage-survives-navigation mechanism carefully, but this is exactly the kind of fix that
+  benefits from a quick real check given the previous fix in this area also needed one round of
+  real-world correction.
