@@ -143,8 +143,14 @@ RECIPE_PAYLOAD = {
 
 
 def test_scan_page_and_new_recipe_form_render(client):
-    assert client.get("/scan").status_code == 200
-    assert client.get("/recipes/new").status_code == 200
+    scan_resp = client.get("/scan")
+    assert scan_resp.status_code == 200
+    assert 'id="save-and-add-another-btn"' in scan_resp.text
+    assert 'id="bulk-add-count"' in scan_resp.text
+
+    new_form_resp = client.get("/recipes/new")
+    assert new_form_resp.status_code == 200
+    assert 'id="save-and-add-another-btn"' not in new_form_resp.text
 
 
 def test_create_recipe_via_api(client, engine):

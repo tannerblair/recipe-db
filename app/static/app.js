@@ -436,6 +436,49 @@ document.getElementById("enter-manually-btn")?.addEventListener("click", () => {
   populateForm({ source_photos: sourcePhotos, cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null });
 });
 
+let bulkAddCount = 0;
+
+function updateBulkAddCount() {
+  const el = document.getElementById("bulk-add-count");
+  if (!el) return;
+  if (bulkAddCount === 0) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.textContent = `${bulkAddCount} recipe${bulkAddCount === 1 ? "" : "s"} added this session.`;
+  el.classList.remove("hidden");
+}
+
+function resetScanForNextRecipe() {
+  selectedPhotos = [];
+  renderThumbnailStrip();
+  document.getElementById("scan-error").classList.add("hidden");
+  document.getElementById("review-section").classList.add("hidden");
+  document.getElementById("capture-section").classList.remove("hidden");
+  populateForm({ cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null });
+}
+
+document.getElementById("save-and-add-another-btn")?.addEventListener("click", async () => {
+  const payload = serializeForm();
+  if (!payload.title) {
+    alert("Title is required.");
+    return;
+  }
+  const resp = await fetch("/api/recipes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) {
+    alert("Could not save the recipe. Please try again.");
+    return;
+  }
+  bulkAddCount += 1;
+  updateBulkAddCount();
+  showToast(`Saved "${payload.title}".`);
+  resetScanForNextRecipe();
+});
+
 document.getElementById("add-ingredient-btn")?.addEventListener("click", () => addIngredientRow());
 document.getElementById("add-step-btn")?.addEventListener("click", () => addStepRow(""));
 document.getElementById("save-btn")?.addEventListener("click", handleSave);

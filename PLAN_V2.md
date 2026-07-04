@@ -408,3 +408,41 @@ there (matches MD3's own primary-nav convention); only secondary controls lost t
   play icon renders next to "Start cooking" on a recipe detail page, the close icon renders alone
   with `aria-label="Exit cooking mode"` on the cooking-mode page, and the check icon renders inside
   a toggled shopping-list item's checkbox.
+
+## M20 — Bulk add: scan more than one recipe per session
+
+Owner's goal: make it painless to work through a whole cookbook that's already in regular
+rotation, scanning recipe after recipe without bouncing back to `/scan` each time.
+
+**What changed:**
+- `scan.html`'s review section now has two buttons instead of one: "Save & add another"
+  (`btn-primary` — the expected common path for a bulk session) and "Finish" (`btn-secondary` —
+  the old single "Save recipe" button, renamed, unchanged behavior: `POST /api/recipes` then
+  redirect to `/recipes/{id}/edit`). Manual entry and edit (`recipe_form.html`) are untouched —
+  they still only render the single shared `save-btn`, since bulk-adding is a scan-specific
+  workflow.
+- New `app.js` handler for `save-and-add-another-btn`: `POST /api/recipes` with the serialized
+  form (always a create — same as the scan flow already assumed, since `f-recipe-id` is never
+  populated during scan review), then — instead of navigating away — shows a toast ("Saved
+  "<title>".") and calls a new `resetScanForNextRecipe()`: clears `selectedPhotos` and its
+  thumbnail strip, hides the review section, re-shows the capture section, and calls
+  `populateForm({ cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null })` to clear every field for the
+  next recipe while re-seeding the cookbook default (so a bulk session started from a cookbook's
+  page via M17's `?cookbook_id=` keeps filing every recipe into that same cookbook without
+  re-selecting it each time).
+- A small running counter (`#bulk-add-count`, shown above the capture section) reads "N recipes
+  added this session" after each successful "Save & add another", purely client-side (`bulkAddCount`
+  in-memory, resets on page reload) — a lightweight progress cue for a long bulk session, not
+  persisted anywhere.
+- Reused the existing `showToast()`/`#toast` pattern (previously only on `recipe_detail.html`) by
+  adding a `#toast` div to `scan.html` too, rather than inventing a second notification mechanism.
+
+**Verify**
+- `node --check app/static/app.js` clean; `pytest -q` green (111 passed — extended the existing
+  scan/new-form render test to assert `save-and-add-another-btn` and `bulk-add-count` are present
+  on `/scan` and absent from `/recipes/new`).
+- Manual check on an isolated dev server: confirmed both buttons render on `/scan` with correct
+  labels/classes, confirmed sequential `POST /api/recipes` calls against the same `cookbook_id`
+  succeed and both recipes show up on that cookbook's page (the same request pattern "Save & add
+  another" performs repeatedly), and confirmed `?cookbook_id=` still seeds
+  `window.DEFAULT_COOKBOOK_ID` correctly (which `resetScanForNextRecipe()` re-reads each cycle).
