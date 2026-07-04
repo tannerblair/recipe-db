@@ -181,6 +181,69 @@ def test_create_recipe_via_api(client, engine):
         assert tag_names == ["soup", "weeknight"]
 
 
+def test_create_recipe_with_ratings_and_cook_time(client, engine):
+    payload = dict(RECIPE_PAYLOAD)
+    payload["cook_time_minutes"] = 40
+    payload["overall_rating"] = 5
+    payload["taste_rating"] = 4
+    payload["effort_rating"] = 2
+
+    resp = client.post("/api/recipes", json=payload)
+    assert resp.status_code == 200
+    recipe_id = resp.json()["id"]
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.cook_time_minutes == 40
+        assert recipe.overall_rating == 5
+        assert recipe.taste_rating == 4
+        assert recipe.effort_rating == 2
+
+    detail = client.get(f"/recipes/{recipe_id}")
+    assert "40 min" in detail.text
+    assert "Medium-Low" in detail.text
+    assert "★★★★★" in detail.text or "★★★★☆" in detail.text
+
+
+def test_create_recipe_ratings_and_cook_time_default_to_none(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.cook_time_minutes is None
+        assert recipe.overall_rating is None
+        assert recipe.taste_rating is None
+        assert recipe.effort_rating is None
+
+    detail = client.get(f"/recipes/{recipe_id}")
+    assert "ratings-display" not in detail.text
+
+
+def test_update_recipe_ratings_and_cook_time(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    updated_payload = dict(RECIPE_PAYLOAD)
+    updated_payload["cook_time_minutes"] = 90
+    updated_payload["overall_rating"] = 3
+    updated_payload["taste_rating"] = 3
+    updated_payload["effort_rating"] = 5
+
+    put_resp = client.put(f"/api/recipes/{recipe_id}", json=updated_payload)
+    assert put_resp.status_code == 200
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.cook_time_minutes == 90
+        assert recipe.overall_rating == 3
+        assert recipe.effort_rating == 5
+
+    detail = client.get(f"/recipes/{recipe_id}")
+    assert "1h 30m" in detail.text
+    assert "High" in detail.text
+
+
 def test_update_recipe_via_api(client, engine):
     resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
     recipe_id = resp.json()["id"]

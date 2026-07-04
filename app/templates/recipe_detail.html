@@ -8,7 +8,22 @@
     {% if cookbook %}<a href="/cookbooks/{{ cookbook.id }}">{{ cookbook.title }}</a>{% else %}Unfiled{% endif %}
     {% if recipe.page_number %}· page {{ recipe.page_number }}{% endif %}
     {% if recipe.servings %}· serves {{ recipe.servings }}{% endif %}
+    {% if recipe.cook_time_minutes %}· {{ format_cook_time(recipe.cook_time_minutes) }}{% endif %}
   </p>
+
+  {% if recipe.overall_rating or recipe.taste_rating or recipe.effort_rating %}
+  <div class="ratings-display">
+    {% if recipe.overall_rating %}
+    <div class="rating-row"><span class="rating-label">Overall</span><span class="stars">{{ star_display(recipe.overall_rating) }}</span></div>
+    {% endif %}
+    {% if recipe.taste_rating %}
+    <div class="rating-row"><span class="rating-label">Taste</span><span class="stars">{{ star_display(recipe.taste_rating) }}</span></div>
+    {% endif %}
+    {% if recipe.effort_rating %}
+    <div class="rating-row"><span class="rating-label">Effort</span><span class="effort-label">{{ effort_label(recipe.effort_rating) }}</span></div>
+    {% endif %}
+  </div>
+  {% endif %}
 
   {% if tags %}
   <div class="tag-chips">

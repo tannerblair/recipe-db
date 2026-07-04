@@ -100,17 +100,63 @@ function renderThumbnails(paths) {
   });
 }
 
+function wireStarRating(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.querySelectorAll(".star").forEach((star) => {
+    star.addEventListener("click", () => {
+      const value = parseInt(star.dataset.star, 10);
+      const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
+      setStarRating(container, current === value ? null : value);
+    });
+  });
+}
+
+function setStarRating(container, value) {
+  container.dataset.value = value == null ? "" : String(value);
+  container.querySelectorAll(".star").forEach((star) => {
+    star.classList.toggle("filled", value != null && parseInt(star.dataset.star, 10) <= value);
+  });
+}
+
+function wireSegmentedControl(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.querySelectorAll(".segment").forEach((segment) => {
+    segment.addEventListener("click", () => {
+      const value = parseInt(segment.dataset.value, 10);
+      const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
+      setSegmentedControl(container, current === value ? null : value);
+    });
+  });
+}
+
+function setSegmentedControl(container, value) {
+  container.dataset.value = value == null ? "" : String(value);
+  container.querySelectorAll(".segment").forEach((segment) => {
+    segment.classList.toggle("active", value != null && parseInt(segment.dataset.value, 10) === value);
+  });
+}
+
+wireStarRating("f-overall-rating");
+wireStarRating("f-taste-rating");
+wireSegmentedControl("f-effort-rating");
+
 function populateForm(data) {
   data = data || {};
   document.getElementById("f-title").value = data.title || "";
   document.getElementById("f-servings").value = data.servings ?? "";
   document.getElementById("f-page-number").value = data.page_number ?? "";
+  document.getElementById("f-cook-time").value = data.cook_time_minutes ?? "";
   document.getElementById("f-cookbook-id").value = data.cookbook_id ?? "";
   document.getElementById("f-tags").value = (data.tags || []).join(", ");
   document.getElementById("f-notes").value = data.notes || "";
   document.getElementById("f-recipe-id").value = data.id || "";
   document.getElementById("f-source-photos").value = JSON.stringify(data.source_photos || []);
   renderThumbnails(data.source_photos || []);
+  setStarRating(document.getElementById("f-overall-rating"), data.overall_rating ?? null);
+  setStarRating(document.getElementById("f-taste-rating"), data.taste_rating ?? null);
+  setSegmentedControl(document.getElementById("f-effort-rating"), data.effort_rating ?? null);
 
   const ingredientsBody = document.getElementById("ingredients-body");
   ingredientsBody.innerHTML = "";
@@ -149,17 +195,25 @@ function serializeForm() {
     .filter(Boolean);
 
   const cookbookRaw = document.getElementById("f-cookbook-id").value;
+  const ratingValue = (containerId) => {
+    const container = document.getElementById(containerId);
+    return container && container.dataset.value ? parseInt(container.dataset.value, 10) : null;
+  };
 
   return {
     title: document.getElementById("f-title").value.trim(),
     servings: toInt(document.getElementById("f-servings").value),
     page_number: toInt(document.getElementById("f-page-number").value),
+    cook_time_minutes: toInt(document.getElementById("f-cook-time").value),
     cookbook_id: cookbookRaw === "" ? null : parseInt(cookbookRaw, 10),
     notes: document.getElementById("f-notes").value.trim() || null,
     tags: tags,
     ingredients: ingredients,
     steps: steps,
     source_photos: JSON.parse(document.getElementById("f-source-photos").value || "[]"),
+    overall_rating: ratingValue("f-overall-rating"),
+    taste_rating: ratingValue("f-taste-rating"),
+    effort_rating: ratingValue("f-effort-rating"),
   };
 }
 

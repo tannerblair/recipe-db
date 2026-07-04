@@ -23,6 +23,10 @@ class Recipe(SQLModel, table=True):
     title: str
     servings: Optional[int] = None
     page_number: Optional[int] = None
+    cook_time_minutes: Optional[int] = None
+    overall_rating: Optional[int] = None
+    taste_rating: Optional[int] = None
+    effort_rating: Optional[int] = None
     steps: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     source_photos: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     notes: Optional[str] = None

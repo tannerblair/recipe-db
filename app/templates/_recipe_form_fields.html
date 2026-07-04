@@ -12,6 +12,10 @@
     </label>
   </div>
 
+  <label>Cook time (minutes)
+    <input type="number" id="f-cook-time" min="0" step="1" placeholder="e.g. 40">
+  </label>
+
   <label>Cookbook
     <select id="f-cookbook-id">
       <option value="">Unfiled</option>
@@ -41,6 +45,34 @@
   <h2>Steps</h2>
   <ol id="steps-list" class="step-list"></ol>
   <button type="button" id="add-step-btn" class="btn-secondary">+ Add step</button>
+
+  <h2>Ratings</h2>
+  <label>Overall
+    <div class="star-rating" id="f-overall-rating">
+      <button type="button" class="star" data-star="1">★</button>
+      <button type="button" class="star" data-star="2">★</button>
+      <button type="button" class="star" data-star="3">★</button>
+      <button type="button" class="star" data-star="4">★</button>
+      <button type="button" class="star" data-star="5">★</button>
+    </div>
+  </label>
+  <label>Taste
+    <div class="star-rating" id="f-taste-rating">
+      <button type="button" class="star" data-star="1">★</button>
+      <button type="button" class="star" data-star="2">★</button>
+      <button type="button" class="star" data-star="3">★</button>
+      <button type="button" class="star" data-star="4">★</button>
+      <button type="button" class="star" data-star="5">★</button>
+    </div>
+  </label>
+  <label>Effort</label>
+  <div class="segmented-control" id="f-effort-rating">
+    <button type="button" class="segment" data-value="1">Low</button>
+    <button type="button" class="segment" data-value="2">Medium-Low</button>
+    <button type="button" class="segment" data-value="3">Medium</button>
+    <button type="button" class="segment" data-value="4">Medium-High</button>
+    <button type="button" class="segment" data-value="5">High</button>
+  </div>
 
   <label>Notes
     <textarea id="f-notes" rows="3"></textarea>

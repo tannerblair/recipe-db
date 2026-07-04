@@ -25,12 +25,16 @@ class RecipeIn(BaseModel):
     title: str
     servings: int | None = None
     page_number: int | None = None
+    cook_time_minutes: int | None = None
     cookbook_id: int | None = None
     notes: str | None = None
     tags: list[str] = []
     ingredients: list[IngredientIn] = []
     steps: list[str] = []
     source_photos: list[str] = []
+    overall_rating: int | None = None
+    taste_rating: int | None = None
+    effort_rating: int | None = None
 
 
 def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
@@ -172,6 +176,7 @@ def edit_recipe_form(
         "title": recipe.title,
         "servings": recipe.servings,
         "page_number": recipe.page_number,
+        "cook_time_minutes": recipe.cook_time_minutes,
         "cookbook_id": recipe.cookbook_id,
         "notes": recipe.notes,
         "tags": list(tag_names),
@@ -181,6 +186,9 @@ def edit_recipe_form(
         ],
         "steps": recipe.steps,
         "source_photos": recipe.source_photos,
+        "overall_rating": recipe.overall_rating,
+        "taste_rating": recipe.taste_rating,
+        "effort_rating": recipe.effort_rating,
     }
     return request.app.state.templates.TemplateResponse(
         request,
@@ -218,10 +226,14 @@ def create_recipe(payload: RecipeIn, session: Session = Depends(get_session)):
         title=payload.title,
         servings=payload.servings,
         page_number=payload.page_number,
+        cook_time_minutes=payload.cook_time_minutes,
         cookbook_id=payload.cookbook_id,
         notes=payload.notes,
         steps=payload.steps,
         source_photos=payload.source_photos,
+        overall_rating=payload.overall_rating,
+        taste_rating=payload.taste_rating,
+        effort_rating=payload.effort_rating,
     )
     session.add(recipe)
     session.commit()
@@ -254,10 +266,14 @@ def update_recipe(
     recipe.title = payload.title
     recipe.servings = payload.servings
     recipe.page_number = payload.page_number
+    recipe.cook_time_minutes = payload.cook_time_minutes
     recipe.cookbook_id = payload.cookbook_id
     recipe.notes = payload.notes
     recipe.steps = payload.steps
     recipe.source_photos = payload.source_photos
+    recipe.overall_rating = payload.overall_rating
+    recipe.taste_rating = payload.taste_rating
+    recipe.effort_rating = payload.effort_rating
     session.add(recipe)
 
     session.exec(delete(IngredientLine).where(IngredientLine.recipe_id == recipe_id))

@@ -13,6 +13,7 @@ FAKE_PARSED = ParsedRecipe(
     title="Tomato Soup",
     servings=4,
     page_number=42,
+    cook_time_minutes=35,
     ingredients=[ParsedIngredient(quantity=2.0, unit="cup", name="tomato", note="diced")],
     steps=["Simmer the tomatoes.", "Blend until smooth."],
     suggested_tags=["soup"],
@@ -98,6 +99,7 @@ def test_api_scan_happy_path(client, monkeypatch):
     body = resp.json()
     assert body["parsed"]["title"] == "Tomato Soup"
     assert body["parsed"]["ingredients"][0]["name"] == "tomato"
+    assert body["parsed"]["cook_time_minutes"] == 35
     assert len(body["source_photos"]) == 1
     assert body["source_photos"][0].startswith("photos/")
 

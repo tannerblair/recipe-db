@@ -33,6 +33,28 @@ def format_quantity_display(q: float | None, unit: str | None) -> str:
     return format_quantity(q, unit)
 
 
+def format_cook_time(minutes: int | None) -> str:
+    if minutes is None:
+        return ""
+    if minutes < 60:
+        return f"{minutes} min"
+    hours, mins = divmod(minutes, 60)
+    return f"{hours}h {mins}m" if mins else f"{hours}h"
+
+
+EFFORT_LABELS = {1: "Low", 2: "Medium-Low", 3: "Medium", 4: "Medium-High", 5: "High"}
+
+
+def effort_label(value: int | None) -> str:
+    return EFFORT_LABELS.get(value, "") if value else ""
+
+
+def star_display(value: int | None) -> str:
+    if not value:
+        return ""
+    return "★" * value + "☆" * (5 - value)
+
+
 def create_app(*, engine: Engine | None = None) -> FastAPI:
     app_engine = engine or db.build_engine(settings.data_dir)
 
@@ -49,6 +71,9 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app.state.templates.env.globals["photo_url"] = photo_url
     app.state.templates.env.globals["cover_hue"] = cover_hue
     app.state.templates.env.globals["format_quantity"] = format_quantity_display
+    app.state.templates.env.globals["format_cook_time"] = format_cook_time
+    app.state.templates.env.globals["effort_label"] = effort_label
+    app.state.templates.env.globals["star_display"] = star_display
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
