@@ -869,3 +869,43 @@ filters row happens to wrap.
   (crossing prevention, z-index handle-swap, fill-bar positioning) — no browser automation
   available here (see `no_screenshot_automation` memory). Traced the logic carefully but this is
   exactly the kind of interaction that should be tried live on a phone before calling it done.
+
+## M27 — Filters apply on change, no "Search" click required
+
+Owner was happy with M26 and asked for one more interaction change: every filter (including the
+free-text search box) should apply as soon as its value changes, not after an explicit "Search"
+click.
+
+**What changed (all front-end — no route/query-param behavior touched, `pytest` count unchanged):**
+- Discrete controls (the Title/Ingredient `<select>`, the four diet checkboxes, Sort-by,
+  Direction) got the existing `.auto-submit` class — the change-listener that already drove
+  Sort/Direction (`el.form.requestSubmit()` on `change`) is fully generic, so adding the class
+  was enough; no new JS needed for these.
+- **Search text** got a new `.debounce-submit` behavior instead: submitting on every keystroke
+  would reload the page mid-word, so a 400ms pause-in-typing timer (cleared and restarted on each
+  `input` event) triggers the actual submit. Uses `requestSubmit()` like everywhere else, so
+  `prepareSearchForm()` still runs and syncs the hidden q/ingredient fields correctly regardless
+  of what triggered the submission.
+- **Minimum-rating star picker**: `wireStarRating()` now checks whether its container has the
+  `auto-submit` class and, if so, calls `form.requestSubmit()` right after `setStarRating()` —
+  gated on that class so the *recipe form's own* rating widgets (which auto-submitting would
+  break, since that's a JS-driven save flow, not a GET filter form) are unaffected. Only the new
+  filter's star-rating container has the class.
+- **Cook time / Effort dual-range sliders**: kept the existing `input`-event listeners for the
+  live fill-bar/label updates while dragging, and added a *separate* `change`-event listener
+  (fires once, when the drag ends) that triggers the submit. This distinction matters —
+  submitting on `input` would reload the page on every pixel of drag movement.
+- Diet's dropdown lost its now-redundant "Apply" button (checking a box already submits
+  immediately) but kept "Clear", which already auto-submits via the existing
+  `.filter-clear-btn` handler.
+- The top-level "Search" button was left in place as an explicit/no-JS fallback, even though
+  every control now applies on its own.
+
+**Verify**
+- `pytest -q` green (124 passed, unchanged — pure interaction-layer change).
+- Manual check on an isolated dev server: confirmed the new `auto-submit`/`debounce-submit`
+  classes render on the expected elements (search field/text, star-rating container, diet
+  checkboxes) and that the redundant Diet "Apply" button is gone; re-confirmed basic filtering
+  (`?q=chili`) still returns correct results against the unchanged backend.
+- Not verified by me: the live debounce timing and drag-release auto-submit feel right in an
+  actual browser — no automation available here, same caveat as M26's slider-drag interaction.

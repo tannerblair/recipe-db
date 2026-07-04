@@ -205,6 +205,9 @@ function wireStarRating(containerId) {
       const value = parseInt(star.dataset.star, 10);
       const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
       setStarRating(container, current === value ? null : value);
+      if (container.classList.contains("auto-submit")) {
+        container.closest("form")?.requestSubmit();
+      }
     });
   });
 }
@@ -655,6 +658,16 @@ document.querySelectorAll(".auto-submit").forEach((el) => {
   el.addEventListener("change", () => el.form.requestSubmit());
 });
 
+// Free-text search fields auto-submit too, but debounced -- submitting on every
+// keystroke would reload the page mid-word, so wait for a short pause in typing instead.
+document.querySelectorAll(".debounce-submit").forEach((el) => {
+  let timer = null;
+  el.addEventListener("input", () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => el.form.requestSubmit(), 400);
+  });
+});
+
 const EFFORT_RANGE_LABELS = { 1: "Low", 2: "Medium-Low", 3: "Medium", 4: "Medium-High", 5: "High" };
 
 // Double-ended range slider: two overlapping <input type=range> (min/max) whose thumbs
@@ -711,6 +724,11 @@ document.querySelectorAll(".dual-range").forEach((container) => {
     }
     render();
   });
+  // "input" (above) drives the live fill-bar/label while dragging; "change" fires once,
+  // when the drag ends, which is when the filter should actually apply -- submitting on
+  // every "input" tick would reload the page mid-drag.
+  minInput.addEventListener("change", () => form?.requestSubmit());
+  maxInput.addEventListener("change", () => form?.requestSubmit());
 
   render();
 });
