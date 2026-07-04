@@ -263,3 +263,35 @@ missed page).
 - Manual round-trip on an isolated dev server: uploaded a photo via `/api/photos/upload`,
   attached it to a recipe's `source_photos` via `PUT /api/recipes/{id}`, confirmed the edit
   page's `initial_json` reflects the new path and the photo is servable at `/photos/<uuid>.jpg`.
+
+## M17 — Add a recipe directly from a cookbook's page
+
+Not in the original plan — added after M16 shipped. Previously `/recipes/new` (manual entry) had
+no link pointing to it anywhere in the UI (only reachable by typing the URL), and `/scan` had no
+way to pre-file the result into a specific cookbook — every scanned/manually-entered recipe
+landed as Unfiled until edited afterward.
+
+**What changed:**
+- `cookbook_detail.html` (used for both a real cookbook and the `/unfiled` pseudo-view) gained a
+  `grid-header` with "+ Manual entry" and "+ Scan recipe" links, both carrying
+  `?cookbook_id={{ cookbook.id }}` when viewing a real cookbook (omitted on the Unfiled view,
+  where no cookbook is the correct default anyway).
+- `GET /recipes/new` and `GET /scan` (`app/routers/recipes.py`) now accept an optional
+  `cookbook_id` query param, validated against the DB via a small `_valid_cookbook_id()` helper
+  (an unknown/deleted id silently falls back to unfiled rather than erroring).
+- Manual entry: the validated id flows straight into `initial_json` (`{"cookbook_id": ...}`),
+  which `populateForm()` already applies on load — no JS changes needed there.
+- Scan: `initial_json` isn't used on this page, so the validated id is exposed instead via a
+  small inline `window.DEFAULT_COOKBOOK_ID = ...;` script rendered before `app.js` loads. Both
+  `populateForm()` call sites in the scan flow (`scan-btn` success handler and
+  `enter-manually-btn` handler) now pass `cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null`
+  explicitly — needed because Claude's parsed scan result has no `cookbook_id` field, so without
+  this the existing `data.cookbook_id ?? ""` fallback in `populateForm()` would silently clear
+  back to Unfiled.
+
+**Verify**
+- `node --check app/static/app.js` clean; `pytest -q` still green (106 passed).
+- Manual check on an isolated dev server: `/cookbooks/1` renders both links with the correct
+  `?cookbook_id=1`; `GET /recipes/new?cookbook_id=1` embeds `{"cookbook_id": 1}` in
+  `initial-data`; `GET /scan?cookbook_id=1` embeds `DEFAULT_COOKBOOK_ID = 1;`; an invalid id
+  (`999`) correctly falls back to `null` in both cases.

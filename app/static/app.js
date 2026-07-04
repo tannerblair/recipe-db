@@ -377,7 +377,11 @@ document.getElementById("scan-btn")?.addEventListener("click", async () => {
     }
     document.getElementById("capture-section").classList.add("hidden");
     document.getElementById("review-section").classList.remove("hidden");
-    populateForm({ ...data.parsed, source_photos: data.source_photos });
+    populateForm({
+      ...data.parsed,
+      source_photos: data.source_photos,
+      cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null,
+    });
   } catch (err) {
     spinner.classList.add("hidden");
     document.getElementById("scan-error-message").textContent =
@@ -391,7 +395,7 @@ document.getElementById("enter-manually-btn")?.addEventListener("click", () => {
   const sourcePhotos = JSON.parse(errorBox.dataset.sourcePhotos || "[]");
   document.getElementById("capture-section").classList.add("hidden");
   document.getElementById("review-section").classList.remove("hidden");
-  populateForm({ source_photos: sourcePhotos });
+  populateForm({ source_photos: sourcePhotos, cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null });
 });
 
 document.getElementById("add-ingredient-btn")?.addEventListener("click", () => addIngredientRow());

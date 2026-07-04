@@ -16,7 +16,14 @@
   </div>
 </div>
 
-<h2>Recipes</h2>
+{% set cookbook_id_param = "?cookbook_id=" ~ cookbook.id if cookbook else "" %}
+<div class="grid-header">
+  <h2>Recipes</h2>
+  <div class="header-actions">
+    <a class="btn-secondary" href="/recipes/new{{ cookbook_id_param }}">+ Manual entry</a>
+    <a class="btn-primary" href="/scan{{ cookbook_id_param }}">+ Scan recipe</a>
+  </div>
+</div>
 {% if recipes %}
 <ul class="recipe-list">
   {% for recipe in recipes %}

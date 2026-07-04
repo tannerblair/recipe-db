@@ -531,6 +531,12 @@ select:focus {
   margin: 0;
 }
 
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .view-toggle-btn,
 .scale-btn,
 .segment {

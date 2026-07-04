@@ -63,21 +63,41 @@ def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
         session.add(RecipeTag(recipe_id=recipe_id, tag_id=tag.id))
 
 
+def _valid_cookbook_id(session: Session, cookbook_id: int | None) -> int | None:
+    if cookbook_id is None:
+        return None
+    return cookbook_id if session.get(Cookbook, cookbook_id) is not None else None
+
+
 @router.get("/scan")
-def scan_page(request: Request, session: Session = Depends(get_session)):
+def scan_page(
+    request: Request,
+    cookbook_id: int | None = None,
+    session: Session = Depends(get_session),
+):
     cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
     return request.app.state.templates.TemplateResponse(
-        request, "scan.html", {"cookbooks": cookbooks}
+        request,
+        "scan.html",
+        {
+            "cookbooks": cookbooks,
+            "default_cookbook_id": _valid_cookbook_id(session, cookbook_id),
+        },
     )
 
 
 @router.get("/recipes/new")
-def new_recipe_form(request: Request, session: Session = Depends(get_session)):
+def new_recipe_form(
+    request: Request,
+    cookbook_id: int | None = None,
+    session: Session = Depends(get_session),
+):
     cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
+    initial = {"cookbook_id": _valid_cookbook_id(session, cookbook_id)}
     return request.app.state.templates.TemplateResponse(
         request,
         "recipe_form.html",
-        {"cookbooks": cookbooks, "recipe": None, "initial_json": "{}"},
+        {"cookbooks": cookbooks, "recipe": None, "initial_json": json.dumps(initial)},
     )
 
 
