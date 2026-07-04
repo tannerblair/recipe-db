@@ -1,4 +1,5 @@
 import json
+import operator
 from typing import Literal
 from urllib.parse import urlencode
 
@@ -94,6 +95,27 @@ def _next_manual_position(session: Session, cookbook_id: int | None) -> int:
     return (current_max or 0) + 1
 
 
+CMP_OPS = {"gte": operator.ge, "lte": operator.le}
+
+RECIPE_SORT_OPTIONS = [
+    ("title", "Title"),
+    ("rating", "Rating"),
+    ("cook_time", "Cook time"),
+    ("effort", "Effort"),
+]
+RECIPE_SORT_VALUES = {value for value, _ in RECIPE_SORT_OPTIONS}
+
+
+def _apply_recipe_sort(query, sort: str):
+    if sort == "rating":
+        return query.order_by(Recipe.overall_rating.is_(None), Recipe.overall_rating.desc())
+    if sort == "cook_time":
+        return query.order_by(Recipe.cook_time_minutes.is_(None), Recipe.cook_time_minutes)
+    if sort == "effort":
+        return query.order_by(Recipe.effort_rating.is_(None), Recipe.effort_rating)
+    return query.order_by(Recipe.title)
+
+
 @router.get("/scan")
 def scan_page(
     request: Request,
@@ -140,8 +162,18 @@ def list_recipes(
     tag: str | None = None,
     diet: str | None = None,
     cookbook: int | None = None,
+    rating_cmp: str = "gte",
+    rating_value: int | None = None,
+    cook_time_cmp: str = "lte",
+    cook_time_value: int | None = None,
+    effort_cmp: str = "lte",
+    effort_value: int | None = None,
+    sort: str = "title",
     session: Session = Depends(get_session),
 ):
+    if sort not in RECIPE_SORT_VALUES:
+        sort = "title"
+
     query = select(Recipe)
     if cookbook is not None:
         query = query.where(Recipe.cookbook_id == cookbook)
@@ -157,7 +189,13 @@ def list_recipes(
             .join(Tag, Tag.id == RecipeTag.tag_id)
             .where(func.lower(Tag.name) == tag.lower())
         )
-    query = query.distinct().order_by(Recipe.title)
+    if rating_value is not None and rating_cmp in CMP_OPS:
+        query = query.where(CMP_OPS[rating_cmp](Recipe.overall_rating, rating_value))
+    if cook_time_value is not None and cook_time_cmp in CMP_OPS:
+        query = query.where(CMP_OPS[cook_time_cmp](Recipe.cook_time_minutes, cook_time_value))
+    if effort_value is not None and effort_cmp in CMP_OPS:
+        query = query.where(CMP_OPS[effort_cmp](Recipe.effort_rating, effort_value))
+    query = _apply_recipe_sort(query.distinct(), sort)
     recipes = session.exec(query).all()
     if diet in DIET_SLUGS:
         recipes = [r for r in recipes if any(d.get("diet") == diet for d in r.diets)]
@@ -171,9 +209,22 @@ def list_recipes(
         base_params.append(("ingredient", ingredient))
     if cookbook is not None:
         base_params.append(("cookbook", cookbook))
+    if rating_value is not None:
+        base_params.append(("rating_cmp", rating_cmp))
+        base_params.append(("rating_value", rating_value))
+    if cook_time_value is not None:
+        base_params.append(("cook_time_cmp", cook_time_cmp))
+        base_params.append(("cook_time_value", cook_time_value))
+    if effort_value is not None:
+        base_params.append(("effort_cmp", effort_cmp))
+        base_params.append(("effort_value", effort_value))
     base_query = urlencode(base_params)
-    query_without_tag = urlencode(base_params + ([("diet", diet)] if diet else []))
-    query_without_diet = urlencode(base_params + ([("tag", tag)] if tag else []))
+    sort_param = [("sort", sort)] if sort != "title" else []
+    query_without_tag = urlencode(base_params + ([("diet", diet)] if diet else []) + sort_param)
+    query_without_diet = urlencode(base_params + ([("tag", tag)] if tag else []) + sort_param)
+    query_without_sort = urlencode(
+        base_params + ([("tag", tag)] if tag else []) + ([("diet", diet)] if diet else [])
+    )
 
     return request.app.state.templates.TemplateResponse(
         request,
@@ -182,13 +233,22 @@ def list_recipes(
             "recipes": recipes,
             "all_tags": all_tags,
             "diet_types": DIET_TYPES,
+            "sort_options": RECIPE_SORT_OPTIONS,
             "q": q or "",
             "ingredient": ingredient or "",
             "tag": tag or "",
             "diet": diet or "",
+            "sort": sort,
+            "rating_cmp": rating_cmp,
+            "rating_value": rating_value,
+            "cook_time_cmp": cook_time_cmp,
+            "cook_time_value": cook_time_value,
+            "effort_cmp": effort_cmp,
+            "effort_value": effort_value,
             "base_query": base_query,
             "query_without_tag": query_without_tag,
             "query_without_diet": query_without_diet,
+            "query_without_sort": query_without_sort,
         },
     )
 

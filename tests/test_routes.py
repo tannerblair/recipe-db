@@ -512,6 +512,72 @@ def test_recipes_list_and_thumbnails_show_overall_rating(client):
     assert resp.text.count("★★★★☆") == 2
 
 
+def test_recipes_list_filter_by_rating_at_least(client):
+    _create_recipe(client, title="Great Soup", overall_rating=5)
+    _create_recipe(client, title="Okay Soup", overall_rating=3)
+    _create_recipe(client, title="Unrated Soup")
+
+    resp = client.get("/recipes", params={"rating_value": 4})
+    assert "Great Soup" in resp.text
+    assert "Okay Soup" not in resp.text
+    assert "Unrated Soup" not in resp.text
+
+
+def test_recipes_list_filter_by_cook_time_at_most(client):
+    _create_recipe(client, title="Quick Soup", cook_time_minutes=15)
+    _create_recipe(client, title="Slow Soup", cook_time_minutes=120)
+    _create_recipe(client, title="No Time Soup")
+
+    resp = client.get("/recipes", params={"cook_time_value": 30})
+    assert "Quick Soup" in resp.text
+    assert "Slow Soup" not in resp.text
+    assert "No Time Soup" not in resp.text
+
+
+def test_recipes_list_filter_by_effort_and_rating_combined(client):
+    _create_recipe(client, title="Easy Great Soup", effort_rating=1, overall_rating=5)
+    _create_recipe(client, title="Hard Great Soup", effort_rating=5, overall_rating=5)
+    _create_recipe(client, title="Easy Bad Soup", effort_rating=1, overall_rating=2)
+
+    resp = client.get(
+        "/recipes",
+        params={
+            "effort_cmp": "lte",
+            "effort_value": 2,
+            "rating_cmp": "gte",
+            "rating_value": 4,
+        },
+    )
+    assert "Easy Great Soup" in resp.text
+    assert "Hard Great Soup" not in resp.text
+    assert "Easy Bad Soup" not in resp.text
+
+
+def test_recipes_list_sort_by_cook_time(client):
+    _create_recipe(client, title="Slow Recipe", cook_time_minutes=90)
+    _create_recipe(client, title="Fast Recipe", cook_time_minutes=10)
+    _create_recipe(client, title="No Time Recipe")
+
+    resp = client.get("/recipes", params={"sort": "cook_time"})
+    order = [
+        resp.text.index("Fast Recipe"),
+        resp.text.index("Slow Recipe"),
+        resp.text.index("No Time Recipe"),
+    ]
+    assert order == sorted(order)
+
+
+def test_recipes_list_sort_combined_with_tag_filter_and_join(client):
+    _create_recipe(client, title="Tagged Slow", tags=["dinner"], cook_time_minutes=90)
+    _create_recipe(client, title="Tagged Fast", tags=["dinner"], cook_time_minutes=5)
+    _create_recipe(client, title="Untagged Fast", cook_time_minutes=1)
+
+    resp = client.get("/recipes", params={"tag": "dinner", "sort": "cook_time"})
+    assert resp.status_code == 200
+    assert resp.text.index("Tagged Fast") < resp.text.index("Tagged Slow")
+    assert "Untagged Fast" not in resp.text
+
+
 def _create_cookbook(client, title):
     resp = client.post("/cookbooks/new", data={"title": title}, follow_redirects=False)
     assert resp.status_code == 303

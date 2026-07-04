@@ -590,3 +590,49 @@ This should prevent this exact class of incident from recurring on future schema
   exact 500; after, the homepage returns 200, the pre-existing cookbook/recipe are unchanged, and
   a fresh `POST /api/recipes` against that now-healed database — with a rating and a diet, both
   from later milestones — round-trips correctly.
+
+## M23 — Comparison search filters + sort on `/recipes`
+
+Owner wanted more ways to find recipes on the global `/recipes` page: filtering by overall rating,
+cook time, and effort with comparisons ("`overall_rating >= 4 AND cook_time <= 30m`"), plus the
+ability to sort by any of those comparable fields. Read "comparisons when appropriate" as wanting
+structured per-field operator+value controls (an "at least"/"at most" pair per field), not a
+free-text expression parser — the owner's example was illustrating the kind of filter wanted, and
+"expose these as additional search parameters" pointed at discrete named params, consistent with
+how tag/diet filtering already works on this page.
+
+**What changed:**
+- `GET /recipes` (`app/routers/recipes.py`) gained three comparison filters, each a `_cmp`
+  ("gte"/"lte") + `_value` pair: `rating_cmp`/`rating_value`, `cook_time_cmp`/`cook_time_value`,
+  `effort_cmp`/`effort_value`. Applied via `CMP_OPS = {"gte": operator.ge, "lte": operator.le}` —
+  `CMP_OPS[cmp](Recipe.column, value)` builds the right SQLAlchemy comparison without an if/elif
+  chain, since SQLAlchemy columns overload `__ge__`/`__le__` the same way `operator.ge`/`le` expect.
+  A filter only applies when its `_value` is set; defaults (`rating_cmp="gte"`, the other two
+  `"lte"`) match the most common intent for each field (find *highly* rated, *quick*, *easy*
+  recipes) without forcing the user to also pick a direction.
+- Also gained `sort` (`title` default / `rating` / `cook_time` / `effort`), mirroring M22's
+  `_sorted_recipes()` pattern from `cookbooks.py` but kept local to `recipes.py` as
+  `_apply_recipe_sort()` since cookbook-view sort and recipes-view sort are separate concerns with
+  different option sets. Same nulls-last trick (`.is_(None)` as a first sort key) as M22.
+- `recipes_list.html`: a collapsible `<details class="filters-panel">` (native HTML, no JS) inside
+  the existing search form, reusing the `.field-row`/`label` layout already used in the recipe
+  form rather than inventing new filter-specific CSS — each row is a operator `<select>` + a value
+  `<input>`/`<select>`, both native form fields so they submit as part of the normal GET without
+  any JS wiring. Sort exposed as a fourth `.tag-chip` row, matching M22's cookbook-view sort chips.
+- The tag/diet chip-link "preserve every *other* active filter" logic (from M18) now needs to
+  account for a third filter category, so `base_params` includes the three new comparison params
+  and `query_without_sort` was added alongside the existing `query_without_tag`/`query_without_diet`
+  — switching sort now preserves tag/diet/rating/cook_time/effort, and vice versa for all four.
+- Confirmed the riskiest interaction directly: `ORDER BY` on a derived boolean expression
+  (`Recipe.cook_time_minutes.is_(None)`) combined with `SELECT DISTINCT` (triggered whenever a tag
+  filter joins `RecipeTag`) — SQLite requires `DISTINCT` queries' `ORDER BY` terms to be resolvable
+  from the selected columns, and since `select(Recipe)` already selects every column of the entity,
+  this holds even though the sort key itself isn't literally one of the selected expressions.
+
+**Verify**
+- `pytest -q` green (122 passed — 5 new tests: rating-at-least filter, cook-time-at-most filter,
+  effort+rating combined filter, cook-time sort order, and sort combined with a tag-triggered
+  join/distinct to specifically cover the DISTINCT+derived-ORDER BY concern above).
+- Manual check on an isolated dev server: `?rating_value=4&cook_time_cmp=lte&cook_time_value=30`
+  returned only the recipe satisfying both; confirmed all four sort chips render with the correct
+  one active and the right query string.
