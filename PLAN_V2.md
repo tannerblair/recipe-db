@@ -550,3 +550,43 @@ those work reliably and don't add friction.
   `/recipes/{id}/move` twice via curl and confirmed the resulting manual order matched two swaps
   applied to the original creation order; confirmed rating stars render on the cookbook page and
   in both the list and thumbnail views of `/recipes`.
+
+## Production incident — `no such column: recipe.manual_position`
+
+After deploying the container with real recipes already saved, the owner hit a 500 on every page:
+`sqlite3.OperationalError: no such column: recipe.manual_position`. Root cause: `SQLModel.metadata
+.create_all()` only issues `CREATE TABLE IF NOT EXISTS` — it never `ALTER TABLE`s a table that
+already exists. Every column added to `Recipe` across M9 (ratings/cook_time), M10 (thumbnail), M18
+(diets), and M22 (manual_position) was invisible to any database file created before that
+milestone. This was flagged as a risk in [[migration_policy]] but deprioritized on the assumption
+the container only ever held disposable test data — that assumption broke once the owner actually
+started using it for real cookbooks (consistent with the M20/M21 bulk-scan work being explicitly
+aimed at real-world use). Confirmed with the owner they have real data in the container and want
+it preserved, not wiped.
+
+**Fix — self-healing schema sync, not a one-off script:** rather than hand a single migration
+script for just `manual_position` (which would only kick the can to the next milestone that adds a
+column), `app/db.py`'s `create_all()` now also calls a new `_ensure_recipe_columns()` after the
+usual `create_all`: it reads `PRAGMA table_info(recipe)`, and for every column in
+`RECIPE_COLUMNS_ADDED_AFTER_INITIAL_RELEASE` (cook_time_minutes, overall_rating, taste_rating,
+effort_rating, thumbnail, manual_position, diets) that's missing, runs `ALTER TABLE recipe ADD
+COLUMN`. `diets` gets `DEFAULT '[]'` (matching the model's `default_factory=list`); the rest stay
+NULL-default, matching their `Optional[...] = None` fields. Guarded against a table that doesn't
+exist yet at all (fresh install — `create_all()` already created it with every current column, so
+`PRAGMA table_info` returning empty rows means "skip, nothing to backfill" rather than "add
+everything"). Since this runs inside `create_all()`, both the real app's startup lifespan and
+every test's `engine` fixture exercise it — a rebuild + restart of the owner's container is enough
+to self-heal their existing `data.db`, no manual script or shell access to the volume required.
+This should prevent this exact class of incident from recurring on future schema changes too.
+
+**Verify**
+- New `tests/test_db.py`: hand-creates a `recipe` table via raw SQL matching the *original* (M0–M7)
+  schema, inserts a row, then calls `create_all()` and confirms — via a normal SQLModel query —
+  that the row survives with its original data intact and every later column reads back its
+  correct default (`None` for the plain ones, `[]` for `diets`).
+  `pytest -q` green (117 passed).
+- Manual check: built a throwaway `app.db` with that same original-era schema plus a real cookbook
+  and recipe row, pointed an isolated dev server at it. Before the fix this reproduced the owner's
+  exact 500; after, the homepage returns 200, the pre-existing cookbook/recipe are unchanged, and
+  a fresh `POST /api/recipes` against that now-healed database — with a rating and a diet, both
+  from later milestones — round-trips correctly.
