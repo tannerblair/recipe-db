@@ -791,6 +791,43 @@ select:focus {
   cursor: pointer;
 }
 
+.scan-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.scan-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container-low);
+}
+
+.scan-queue-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--md-shape-sm);
+  flex-shrink: 0;
+}
+
+.scan-queue-label {
+  flex: 1;
+  font-size: 0.9rem;
+}
+
+.scan-queue-item-error .scan-queue-label {
+  color: var(--md-error);
+}
+
+.scan-queue-item-saved {
+  opacity: 0.6;
+}
+
 .source-thumb-wrapper {
   display: flex;
   flex-direction: column;

@@ -364,12 +364,35 @@ async function handleSave() {
   window.location.href = `/recipes/${data.id}/edit`;
 }
 
-let selectedPhotos = [];
+// --- Continuous multi-recipe scan capture -------------------------------
+//
+// Flow: tap "Start scanning" opens the camera (needs a real user gesture --
+// browsers won't let us auto-open it on page load). Each photo taken adds to
+// the *current* recipe's group and shows three choices:
+//   - Next image:  another page of this same recipe -> reopen camera
+//   - Next recipe: this recipe's photos are done -> fire off /api/scan in
+//     the background (not awaited) and reopen the camera for a fresh group
+//   - Done:        same as "Next recipe" but ends the capture session and
+//     shows the queue of scanned recipes to review/save
+//
+// Scanning never blocks capturing: each group is queued and processed
+// independently, so the user can keep taking photos while earlier groups
+// are still being sent to Claude.
 
-function renderThumbnailStrip() {
-  const strip = document.getElementById("thumbnail-strip");
+let currentGroupPhotos = [];
+let scanQueue = [];
+let queueIdCounter = 0;
+let activeQueueItemId = null;
+
+function openCamera() {
+  document.getElementById("photo-input")?.click();
+}
+
+function renderCurrentGroupStrip() {
+  const strip = document.getElementById("current-group-strip");
+  if (!strip) return;
   strip.innerHTML = "";
-  selectedPhotos.forEach((file, index) => {
+  currentGroupPhotos.forEach((file, index) => {
     const wrapper = document.createElement("div");
     wrapper.className = "thumb";
     const img = document.createElement("img");
@@ -378,87 +401,168 @@ function renderThumbnailStrip() {
     removeBtn.type = "button";
     removeBtn.innerHTML = iconMarkup("close", 14);
     removeBtn.addEventListener("click", () => {
-      selectedPhotos.splice(index, 1);
-      renderThumbnailStrip();
+      currentGroupPhotos.splice(index, 1);
+      renderCurrentGroupStrip();
+      if (currentGroupPhotos.length === 0) {
+        document.getElementById("start-scan-prompt")?.classList.remove("hidden");
+        document.getElementById("capture-in-progress")?.classList.add("hidden");
+      }
     });
     wrapper.appendChild(img);
     wrapper.appendChild(removeBtn);
     strip.appendChild(wrapper);
   });
-  document.getElementById("scan-btn").disabled = selectedPhotos.length === 0;
 }
+
+document.getElementById("start-scan-btn")?.addEventListener("click", openCamera);
+document.getElementById("scan-more-btn")?.addEventListener("click", openCamera);
 
 document.getElementById("photo-input")?.addEventListener("change", (event) => {
-  selectedPhotos.push(...event.target.files);
+  const file = event.target.files[0];
   event.target.value = "";
-  renderThumbnailStrip();
+  if (!file) return; // camera cancelled
+  currentGroupPhotos.push(file);
+  renderCurrentGroupStrip();
+  document.getElementById("queue-section")?.classList.add("hidden");
+  document.getElementById("start-scan-prompt")?.classList.add("hidden");
+  document.getElementById("capture-in-progress")?.classList.remove("hidden");
+  document.getElementById("capture-section")?.classList.remove("hidden");
 });
 
-document.getElementById("scan-btn")?.addEventListener("click", async () => {
-  const spinner = document.getElementById("scan-spinner");
-  const errorBox = document.getElementById("scan-error");
-  errorBox.classList.add("hidden");
-  spinner.classList.remove("hidden");
+document.getElementById("next-image-btn")?.addEventListener("click", openCamera);
 
-  const formData = new FormData();
-  selectedPhotos.forEach((file) => formData.append("photos", file));
+function queueLabel(item) {
+  if (item.status === "processing") return "Processing…";
+  if (item.status === "error") return `Failed: ${item.errorMessage}`;
+  if (item.status === "saved") return `${item.parsed?.title || "Saved recipe"} — saved`;
+  return item.parsed?.title || "Untitled recipe";
+}
 
-  try {
-    const resp = await fetch("/api/scan", { method: "POST", body: formData });
-    const data = await resp.json();
-    spinner.classList.add("hidden");
-    if (!resp.ok) {
-      document.getElementById("scan-error-message").textContent = data.detail || "Scan failed.";
-      errorBox.dataset.sourcePhotos = JSON.stringify(data.source_photos || []);
-      errorBox.classList.remove("hidden");
-      return;
+function renderQueueList() {
+  const list = document.getElementById("queue-list");
+  if (!list) return;
+  list.innerHTML = "";
+  scanQueue.forEach((item) => {
+    const li = document.createElement("li");
+    li.className = `scan-queue-item scan-queue-item-${item.status}`;
+
+    const thumb = document.createElement("img");
+    thumb.className = "scan-queue-thumb";
+    thumb.src = item.thumbUrl;
+    li.appendChild(thumb);
+
+    const label = document.createElement("span");
+    label.className = "scan-queue-label";
+    label.textContent = queueLabel(item);
+    li.appendChild(label);
+
+    if (item.status === "ready" || item.status === "error") {
+      const reviewBtn = document.createElement("button");
+      reviewBtn.type = "button";
+      reviewBtn.className = "btn-secondary";
+      reviewBtn.textContent = item.status === "error" ? "Enter manually" : "Review";
+      reviewBtn.addEventListener("click", () => openReviewForItem(item.id));
+      li.appendChild(reviewBtn);
     }
-    document.getElementById("capture-section").classList.add("hidden");
-    document.getElementById("review-section").classList.remove("hidden");
-    populateForm({
-      ...data.parsed,
-      source_photos: data.source_photos,
-      cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null,
+
+    list.appendChild(li);
+  });
+
+  const hint = document.getElementById("queue-hint");
+  if (hint) {
+    const pending = scanQueue.filter((i) => i.status !== "saved").length;
+    hint.textContent = scanQueue.length === 0
+      ? "No recipes scanned yet."
+      : pending === 0
+        ? "All scanned recipes have been saved."
+        : `${pending} recipe${pending === 1 ? "" : "s"} waiting for review.`;
+  }
+}
+
+function finalizeCurrentGroup({ continueCapturing }) {
+  if (currentGroupPhotos.length > 0) {
+    const photos = currentGroupPhotos;
+    currentGroupPhotos = [];
+    renderCurrentGroupStrip();
+
+    const queueId = ++queueIdCounter;
+    scanQueue.push({
+      id: queueId,
+      thumbUrl: URL.createObjectURL(photos[0]),
+      status: "processing",
+      parsed: null,
+      sourcePhotos: null,
+      errorMessage: null,
+      cookbookId: window.DEFAULT_COOKBOOK_ID ?? null,
     });
-  } catch (err) {
-    spinner.classList.add("hidden");
-    document.getElementById("scan-error-message").textContent =
-      "Could not reach the server. Check your connection.";
-    errorBox.classList.remove("hidden");
+
+    const formData = new FormData();
+    photos.forEach((file) => formData.append("photos", file));
+    fetch("/api/scan", { method: "POST", body: formData })
+      .then(async (resp) => {
+        const data = await resp.json();
+        const item = scanQueue.find((q) => q.id === queueId);
+        if (!item) return;
+        if (!resp.ok) {
+          item.status = "error";
+          item.errorMessage = data.detail || "Scan failed.";
+          item.sourcePhotos = data.source_photos || [];
+        } else {
+          item.status = "ready";
+          item.parsed = data.parsed;
+          item.sourcePhotos = data.source_photos;
+        }
+        renderQueueList();
+      })
+      .catch(() => {
+        const item = scanQueue.find((q) => q.id === queueId);
+        if (!item) return;
+        item.status = "error";
+        item.errorMessage = "Could not reach the server.";
+        renderQueueList();
+      });
   }
-});
 
-document.getElementById("enter-manually-btn")?.addEventListener("click", () => {
-  const errorBox = document.getElementById("scan-error");
-  const sourcePhotos = JSON.parse(errorBox.dataset.sourcePhotos || "[]");
-  document.getElementById("capture-section").classList.add("hidden");
-  document.getElementById("review-section").classList.remove("hidden");
-  populateForm({ source_photos: sourcePhotos, cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null });
-});
-
-let bulkAddCount = 0;
-
-function updateBulkAddCount() {
-  const el = document.getElementById("bulk-add-count");
-  if (!el) return;
-  if (bulkAddCount === 0) {
-    el.classList.add("hidden");
-    return;
+  renderQueueList();
+  if (continueCapturing) {
+    document.getElementById("start-scan-prompt")?.classList.remove("hidden");
+    document.getElementById("capture-in-progress")?.classList.add("hidden");
+    openCamera();
+  } else {
+    document.getElementById("capture-section")?.classList.add("hidden");
+    document.getElementById("queue-section")?.classList.remove("hidden");
   }
-  el.textContent = `${bulkAddCount} recipe${bulkAddCount === 1 ? "" : "s"} added this session.`;
-  el.classList.remove("hidden");
 }
 
-function resetScanForNextRecipe() {
-  selectedPhotos = [];
-  renderThumbnailStrip();
-  document.getElementById("scan-error").classList.add("hidden");
-  document.getElementById("review-section").classList.add("hidden");
-  document.getElementById("capture-section").classList.remove("hidden");
-  populateForm({ cookbook_id: window.DEFAULT_COOKBOOK_ID ?? null });
+document.getElementById("next-recipe-btn")?.addEventListener("click", () => {
+  finalizeCurrentGroup({ continueCapturing: true });
+});
+
+document.getElementById("done-scanning-btn")?.addEventListener("click", () => {
+  finalizeCurrentGroup({ continueCapturing: false });
+});
+
+function openReviewForItem(id) {
+  const item = scanQueue.find((q) => q.id === id);
+  if (!item) return;
+  activeQueueItemId = id;
+  document.getElementById("queue-section")?.classList.add("hidden");
+  document.getElementById("review-section")?.classList.remove("hidden");
+  populateForm({
+    ...(item.parsed || {}),
+    source_photos: item.sourcePhotos || [],
+    cookbook_id: item.cookbookId ?? (window.DEFAULT_COOKBOOK_ID ?? null),
+  });
 }
 
-document.getElementById("save-and-add-another-btn")?.addEventListener("click", async () => {
+function backToQueue() {
+  document.getElementById("review-section")?.classList.add("hidden");
+  document.getElementById("queue-section")?.classList.remove("hidden");
+  activeQueueItemId = null;
+  renderQueueList();
+}
+
+document.getElementById("save-review-btn")?.addEventListener("click", async () => {
   const payload = serializeForm();
   if (!payload.title) {
     alert("Title is required.");
@@ -473,10 +577,20 @@ document.getElementById("save-and-add-another-btn")?.addEventListener("click", a
     alert("Could not save the recipe. Please try again.");
     return;
   }
-  bulkAddCount += 1;
-  updateBulkAddCount();
+  const item = scanQueue.find((q) => q.id === activeQueueItemId);
+  if (item) item.status = "saved";
   showToast(`Saved "${payload.title}".`);
-  resetScanForNextRecipe();
+  backToQueue();
+});
+
+document.getElementById("back-to-queue-btn")?.addEventListener("click", backToQueue);
+
+window.addEventListener("beforeunload", (event) => {
+  const hasPending = scanQueue.some((item) => item.status !== "saved");
+  if (hasPending) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
 });
 
 document.getElementById("add-ingredient-btn")?.addEventListener("click", () => addIngredientRow());

@@ -446,3 +446,64 @@ rotation, scanning recipe after recipe without bouncing back to `/scan` each tim
   succeed and both recipes show up on that cookbook's page (the same request pattern "Save & add
   another" performs repeatedly), and confirmed `?cookbook_id=` still seeds
   `window.DEFAULT_COOKBOOK_ID` correctly (which `resetScanForNextRecipe()` re-reads each cycle).
+
+## M21 — Continuous multi-recipe scan capture (supersedes M20's UI)
+
+Owner walked through the actual desired workflow after trying M20 and it wasn't quite right: the
+photo-taking flow itself should never pause — not for a multi-page recipe, and not between
+recipes either. Clarified the exact button semantics needed: **Next image** (another page of the
+current recipe), **Next recipe** (this recipe's photos are done — start the next one), **Done**
+(this recipe's photos are done and the whole session is over). Also confirmed that since capture
+can never pause to show results, reviewing/editing scanned recipes happens afterward from a queue,
+fully decoupled from capturing. This replaces M20's "Save & add another" / "Finish" pair and its
+`resetScanForNextRecipe()` — that UI paused after every single recipe to show its parsed result,
+which is exactly the interruption this milestone removes.
+
+**Technical constraint surfaced to the owner:** browsers (particularly iOS Safari) require a real
+user gesture to open the camera via `input[type=file].click()` — there is no way to auto-open the
+camera on page load with zero taps. The unavoidable minimum is one tap to start a session; every
+subsequent reopen (Next image / Next recipe) is triggered from within a real click handler, so
+those work reliably and don't add friction.
+
+**What changed:**
+- `scan.html` rebuilt around three sections instead of two:
+  - `capture-section` — a "Start scanning" prompt (the one unavoidable tap) that opens the camera;
+    once a photo lands, shows the current recipe's photo thumbnails plus the three action buttons.
+  - `queue-section` — appears only after "Done." Lists every recipe group captured this session
+    with its thumbnail and status (Processing… / ready for review / Failed: <reason> / saved), and
+    a "Scan more" button that reopens the camera without losing the queue.
+  - `review-section` — unchanged `_recipe_form_fields.html`, now entered by tapping "Review" (or
+    "Enter manually" on a failed item) on a specific queue entry, with **Save** / **Back to queue**
+    instead of the old Save/Finish pair.
+- `app.js` rewritten around a `scanQueue` array (`{id, thumbUrl, status, parsed, sourcePhotos,
+  errorMessage, cookbookId}`) instead of a single `selectedPhotos` list:
+  - `next-image-btn` just reopens the camera; the `photo-input` change handler appends to
+    `currentGroupPhotos` and re-shows the same three-button screen.
+  - `next-recipe-btn` / `done-scanning-btn` both call `finalizeCurrentGroup({continueCapturing})`:
+    push a `processing` queue item, `fetch("/api/scan", ...)` **without awaiting** (fire-and-forget
+    — the promise updates that queue item's status to `ready`/`error` whenever Claude responds,
+    completely independent of what the user does next), then either reopen the camera
+    (`continueCapturing: true`) or show the queue (`false`). This is what lets scanning happen in
+    the background while the user keeps photographing the next recipe.
+  - `openReviewForItem()` / `save-review-btn` / `back-to-queue-btn` move between the queue and the
+    review form; saving marks that queue item `saved` (greyed out, left in the list rather than
+    removed, so the session's full history stays visible) and returns to the queue.
+  - Added a `beforeunload` guard: warns before leaving the page if any queued item isn't `saved`
+    yet, since a bulk session with several recipes still pending review represents real
+    unsaved work (the photos are on disk, but nothing is in the recipe table yet).
+- `photo-input` dropped its `multiple` attribute — one photo per camera invocation is what the
+  continuous re-open loop is built around; picking several at once from a gallery would bypass the
+  per-photo Next-image/Next-recipe/Done decision point entirely.
+- New CSS: `.scan-queue-list`/`.scan-queue-item`/`.scan-queue-thumb`/`.scan-queue-label` plus
+  status modifier classes for the error (red label) and saved (dimmed) states.
+
+**Verify**
+- `node --check app/static/app.js` clean; `pytest -q` green (111 passed — updated the scan-page
+  render test for the new element ids, since M20's `save-and-add-another-btn`/`bulk-add-count`
+  no longer exist).
+- Manual check on an isolated dev server: confirmed all new element ids render on `/scan` and
+  none leak into `/recipes/new`; sent a real two-photo group to `/api/scan` (using a placeholder
+  API key, so Claude legitimately rejects it) and confirmed the 401 error path returns both
+  `detail` and `source_photos` exactly as `finalizeCurrentGroup()`'s `.catch`/error branch expects;
+  confirmed those same `source_photos` attach correctly to a manually-completed recipe via
+  `POST /api/recipes`, matching the "Enter manually" path for a failed queue item.
