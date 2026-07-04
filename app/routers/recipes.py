@@ -131,6 +131,7 @@ def list_recipes(
     q: str | None = None,
     ingredient: str | None = None,
     tag: str | None = None,
+    diet: str | None = None,
     cookbook: int | None = None,
     session: Session = Depends(get_session),
 ):
@@ -151,6 +152,8 @@ def list_recipes(
         )
     query = query.distinct().order_by(Recipe.title)
     recipes = session.exec(query).all()
+    if diet in DIET_SLUGS:
+        recipes = [r for r in recipes if any(d.get("diet") == diet for d in r.diets)]
 
     all_tags = session.exec(select(Tag).order_by(Tag.name)).all()
 
@@ -162,6 +165,8 @@ def list_recipes(
     if cookbook is not None:
         base_params.append(("cookbook", cookbook))
     base_query = urlencode(base_params)
+    query_without_tag = urlencode(base_params + ([("diet", diet)] if diet else []))
+    query_without_diet = urlencode(base_params + ([("tag", tag)] if tag else []))
 
     return request.app.state.templates.TemplateResponse(
         request,
@@ -169,10 +174,14 @@ def list_recipes(
         {
             "recipes": recipes,
             "all_tags": all_tags,
+            "diet_types": DIET_TYPES,
             "q": q or "",
             "ingredient": ingredient or "",
             "tag": tag or "",
+            "diet": diet or "",
             "base_query": base_query,
+            "query_without_tag": query_without_tag,
+            "query_without_diet": query_without_diet,
         },
     )
 

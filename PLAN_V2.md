@@ -326,10 +326,6 @@ owner chose fixed/curated for consistency and easy filtering later.
 - `recipe_detail.html` displays the recorded diets as badges (e.g. "Vegan", "Gluten-Free (if
   modified)") right below the ratings row, via a new `diet_label()` Jinja global registered in
   `main.py`.
-- Deliberately did not add diet-based filtering to `/recipes` in this pass — out of scope for
-  "track the information," and a good candidate for a follow-up if the owner wants to browse by
-  diet later.
-
 **Verify**
 - `node --check app/static/app.js` clean; `pytest -q` green (109 passed — 3 new tests covering
   create-with-diets round-trip, unknown/duplicate diet filtering, and update-then-reflected-in-
@@ -338,3 +334,29 @@ owner chose fixed/curated for consistency and easy filtering later.
   and a "gluten_free" diet marked modified; confirmed both badges render correctly on the detail
   page (including the "(if modified)" suffix only on the modified one) and that the edit page's
   `initial_json` carries the same two entries back out.
+
+### Follow-up — diet filter on `/recipes`
+
+Added right after M18 shipped, per the owner's request to add the filter that was deliberately
+left out above.
+
+- `GET /recipes` gained a `diet` query param. Since `Recipe.diets` is a JSON column (not a join
+  table — there was no relational structure to filter on), matching is done in Python after the
+  existing SQL-level filters run: `recipes = [r for r in recipes if any(d.get("diet") == diet for
+  d in r.diets)]`. Fine at this app's scale (single user's personal recipe collection); would need
+  revisiting only if the recipe count grew large enough for that post-filter step to matter.
+- `recipes_list.html` gained a second chip row (fixed, from `diet_types`, always shown — unlike
+  the tag row which only appears `{% if all_tags %}`) with the same active/clear-chip pattern as
+  tags.
+- Tag and diet filters now compose: chip links and "Clear" links preserve the *other* filter while
+  only ever touching their own. This needed splitting the old single `base_query` (q/ingredient/
+  cookbook only) into `query_without_tag` (base + diet) and `query_without_diet` (base + tag) —
+  each chip row's links are built from the query that excludes its own filter, so switching or
+  clearing one never drops the other. The search form's hidden-input pattern for preserving `tag`
+  across a title/ingredient search was mirrored for `diet` too.
+
+**Verify**
+- `pytest -q` green (111 passed — 2 new tests: filter-by-diet alone, and tag+diet combined).
+- Manual check on an isolated dev server: confirmed diet chips carry an active `tag` param and
+  vice versa, the combined `tag=soup&diet=vegan` filter returns only the matching recipe, and
+  both "Clear tag"/"Clear diet" links drop only their own filter.

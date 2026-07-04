@@ -443,6 +443,57 @@ def test_recipes_list_filter_by_tag_and_ingredient_combined(client):
     assert "Onion Rings" not in resp.text
 
 
+def test_recipes_list_filter_by_diet(client):
+    _create_recipe(
+        client,
+        title="Tomato Soup",
+        diets=[{"diet": "vegan", "modified": False}],
+    )
+    _create_recipe(
+        client,
+        title="Veggie Stew",
+        diets=[{"diet": "vegetarian", "modified": False}, {"diet": "gluten_free", "modified": True}],
+    )
+    _create_recipe(client, title="Onion Rings")
+
+    resp = client.get("/recipes", params={"diet": "vegan"})
+    assert resp.status_code == 200
+    assert "Tomato Soup" in resp.text
+    assert "Veggie Stew" not in resp.text
+    assert "Onion Rings" not in resp.text
+
+    resp = client.get("/recipes", params={"diet": "gluten_free"})
+    assert "Veggie Stew" in resp.text
+    assert "Tomato Soup" not in resp.text
+
+
+def test_recipes_list_filter_by_diet_and_tag_combined(client):
+    _create_recipe(
+        client,
+        title="Tomato Soup",
+        tags=["soup"],
+        diets=[{"diet": "vegan", "modified": False}],
+    )
+    _create_recipe(
+        client,
+        title="Veggie Stew",
+        tags=["soup"],
+        diets=[{"diet": "vegetarian", "modified": False}],
+    )
+    _create_recipe(
+        client,
+        title="Vegan Snack",
+        tags=["snack"],
+        diets=[{"diet": "vegan", "modified": False}],
+    )
+
+    resp = client.get("/recipes", params={"tag": "soup", "diet": "vegan"})
+    assert resp.status_code == 200
+    assert "Tomato Soup" in resp.text
+    assert "Veggie Stew" not in resp.text
+    assert "Vegan Snack" not in resp.text
+
+
 def test_recipes_list_no_results(client):
     _seed_search_recipes(client)
 

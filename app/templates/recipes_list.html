@@ -18,6 +18,7 @@
   <input type="hidden" name="q" id="hidden-q">
   <input type="hidden" name="ingredient" id="hidden-ingredient">
   {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+  {% if diet %}<input type="hidden" name="diet" value="{{ diet }}">{% endif %}
   <button type="submit" class="btn-primary">Search</button>
 </form>
 
@@ -25,15 +26,27 @@
 <div class="tag-chips">
   {% for t in all_tags %}
   <a class="tag-chip {% if tag == t.name %}active{% endif %}"
-     href="/recipes?{{ base_query }}{% if base_query %}&{% endif %}tag={{ t.name | urlencode }}">
+     href="/recipes?{{ query_without_tag }}{% if query_without_tag %}&{% endif %}tag={{ t.name | urlencode }}">
     {{ t.name }}
   </a>
   {% endfor %}
   {% if tag %}
-  <a class="tag-chip clear-tag" href="/recipes?{{ base_query }}">Clear tag ✕</a>
+  <a class="tag-chip clear-tag" href="/recipes?{{ query_without_tag }}">Clear tag ✕</a>
   {% endif %}
 </div>
 {% endif %}
+
+<div class="tag-chips">
+  {% for slug, label in diet_types %}
+  <a class="tag-chip {% if diet == slug %}active{% endif %}"
+     href="/recipes?{{ query_without_diet }}{% if query_without_diet %}&{% endif %}diet={{ slug }}">
+    {{ label }}
+  </a>
+  {% endfor %}
+  {% if diet %}
+  <a class="tag-chip clear-tag" href="/recipes?{{ query_without_diet }}">Clear diet ✕</a>
+  {% endif %}
+</div>
 
 {% if recipes %}
 <ul class="recipe-list" id="recipes-list-view">
