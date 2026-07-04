@@ -15,7 +15,7 @@ written to be executed by a coding model working milestone by milestone.
 4. **Do not add features** beyond SPEC.md. §9 of the spec lists explicit non-goals.
 5. **Schema changes:** there is no migration tooling. During development, if the schema
    changes, delete `data/app.db` and let `create_all` rebuild it. After the owner has real
-   data (M6 onward), any schema change requires a hand-written `ALTER TABLE` script and the
+   data (M7 onward), any schema change requires a hand-written `ALTER TABLE` script and the
    owner's sign-off.
 6. **Claude API code:** use the exact call pattern given in M3. Do not substitute a different
    SDK method, add retry loops, or change the structured-output mechanism.
@@ -28,13 +28,13 @@ written to be executed by a coding model working milestone by milestone.
 recipe-db/
 ├── SPEC.md
 ├── PLAN.md
-├── README.md                  # written in M6
+├── README.md                  # written in M7
 ├── requirements.txt           # top-level deps (unpinned)
 ├── requirements.lock          # pip freeze output, created in M0
-├── Containerfile              # M6
-├── compose.yaml               # M6 (desktop fallback)
+├── Containerfile              # M7
+├── compose.yaml               # M7 (desktop fallback)
 ├── deploy/
-│   └── recipe-db.container    # M6 (Podman quadlet unit)
+│   └── recipe-db.container    # M7 (Podman quadlet unit)
 ├── app/
 │   ├── __init__.py
 │   ├── main.py                # FastAPI app factory, router includes, startup
@@ -244,7 +244,23 @@ Install latest versions, then `pip freeze > requirements.lock`.
 - Manual: add two recipes sharing an ingredient; verify one merged line; copy text on the
   phone via the fallback modal and paste into Notes.
 
-## M6 — Polish, container, deployment
+## M6 — Test Mode
+
+**Tasks**
+1. Run `uvicorn app.main:app` locally (not containerized) with a real `ANTHROPIC_API_KEY`
+   exported.
+2. Walk through SPEC §2's four user flows end-to-end against the local dev server:
+   - **Capture:** scan a real recipe photo, review, save.
+   - **Browse:** bookshelf → cookbook → recipe search/filter.
+   - **Cook/shop:** scale servings, add to shopping list.
+   - **Shopping list:** merge check, manual add, copy-as-text.
+3. Fix any bugs found. No new features — this milestone is verification only.
+
+**Verify**
+- All four flows work without errors on a real browser/phone against the local dev server.
+- `pytest -q` still green.
+
+## M7 — Polish, container, deployment
 
 **Tasks**
 1. `manifest.json` + icons (generate simple ones with Pillow: colored square, "R" glyph, 192
@@ -299,12 +315,13 @@ Install latest versions, then `pip freeze > requirements.lock`.
 
 ## Milestone summary
 
-| # | Deliverable | Gate |
-|---|---|---|
-| M0 | Running skeleton + tests wired | `/healthz` + pytest green |
-| M1 | Schema, image pipeline, unit math | unit tests green |
-| M2 | Bookshelf CRUD | cookbook created from phone |
-| M3 | Scan → review → save | **real cookbook page scanned end to end** |
-| M4 | Browse/search/scale | ingredient search + scaling verified |
-| M5 | Shopping list + merge + export | merge tests green, copy works on phone |
-| M6 | Container + quadlet + README | running on the miniPC, all flows pass |
+| #  | Deliverable                       | Gate                                      |
+|----|-----------------------------------|-------------------------------------------|
+| M0 | Running skeleton + tests wired    | `/healthz` + pytest green                 |
+| M1 | Schema, image pipeline, unit math | unit tests green                          |
+| M2 | Bookshelf CRUD                    | cookbook created from phone               |
+| M3 | Scan → review → save              | **real cookbook page scanned end to end** |
+| M4 | Browse/search/scale               | ingredient search + scaling verified      |
+| M5 | Shopping list + merge + export    | merge tests green, copy works on phone    |
+| M6 | Test Mode                         | running on local machine, all flows pass  |
+| M7 | Container + quadlet + README      | running on the miniPC, all flows pass     |
