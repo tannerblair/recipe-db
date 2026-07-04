@@ -51,7 +51,12 @@
 {% if recipes %}
 <ul class="recipe-list" id="recipes-list-view">
   {% for recipe in recipes %}
-  <li><a href="/recipes/{{ recipe.id }}">{{ recipe.title }}</a></li>
+  <li>
+    <a href="/recipes/{{ recipe.id }}" class="recipe-list-link">
+      <span>{{ recipe.title }}</span>
+      {% if recipe.overall_rating %}<span class="rating-inline">{{ star_display(recipe.overall_rating) }}</span>{% endif %}
+    </a>
+  </li>
   {% endfor %}
 </ul>
 
@@ -67,6 +72,7 @@
     {% endif %}
     <div class="cover-caption">
       <div class="cover-title">{{ recipe.title }}</div>
+      {% if recipe.overall_rating %}<div class="cover-rating">{{ star_display(recipe.overall_rating) }}</div>{% endif %}
     </div>
   </a>
   {% endfor %}

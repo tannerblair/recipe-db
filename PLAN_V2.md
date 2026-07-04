@@ -507,3 +507,46 @@ those work reliably and don't add friction.
   `detail` and `source_photos` exactly as `finalizeCurrentGroup()`'s `.catch`/error branch expects;
   confirmed those same `source_photos` attach correctly to a manually-completed recipe via
   `POST /api/recipes`, matching the "Enter manually" path for a failed queue item.
+
+## M22 — Cookbook view: sort order + overall rating shown everywhere
+
+**What changed:**
+- `Recipe.manual_position`: new plain nullable int column. Assigned automatically on every create
+  via `_next_manual_position()` (`app/routers/recipes.py`) — `max(manual_position)` among recipes
+  in the same cookbook (or the same "unfiled" bucket), `+1`. No migration needed (test-data-only
+  policy); never touched by the edit form itself, only by the new move endpoint below.
+- `SORT_OPTIONS`/`_sorted_recipes()` in `app/routers/cookbooks.py`: four modes — `page` (default;
+  page number ascending, nulls last, title as tiebreak — recreates "flipping through the physical
+  book"), `created` (date added, newest first), `rating` (overall rating descending, nulls last),
+  `manual` (by `manual_position`). Both `cookbook_detail` and `unfiled_recipes` take a `sort` query
+  param (defaulting to/falling back to `"page"` on any unrecognized value) and apply the same
+  helper, so Unfiled gets the same sort options as a real cookbook.
+- Nulls-last ordering avoids SQL `NULLS LAST` (version-dependent in SQLite) in favor of a portable
+  trick already usable across backends: `order_by(Recipe.overall_rating.is_(None),
+  Recipe.overall_rating.desc())` — the boolean-cast first key groups non-null rows first, the
+  second key orders within that group.
+- New `POST /recipes/{id}/move` (`app/routers/recipes.py`, form field `direction: "up"|"down"`):
+  loads this recipe's cookbook-siblings in manual order, swaps `manual_position` with the adjacent
+  sibling, no-ops safely at either end of the list. Redirects back to the cookbook (or `/unfiled`)
+  with `?sort=manual`. Reuses the existing up/down-arrow row-reorder pattern from ingredient/step
+  rows (`.row-controls button` styling) rather than introducing drag-and-drop.
+- `cookbook_detail.html`: sort chips (reusing the `.tag-chip` pattern from tag/diet filters) above
+  the recipe list; move arrows appear only when `sort == "manual"` (reordering while looking at a
+  different sort order wouldn't make sense) as two tiny same-cookbook `<form>` posts per row.
+- Overall rating (`star_display()`) now shown in all three recipe-listing contexts, per the
+  request: `cookbook_detail.html`'s list, `recipes_list.html`'s list view, and its thumbnail/cover-
+  grid view. Required restructuring the recipe-list anchor into a flex row (`a.recipe-list-link`)
+  so title and rating can sit on opposite ends — `.recipe-list a`'s existing `display:block` still
+  applies as a fallback; the more-specific `.recipe-list a.recipe-list-link` rule adds the flex
+  layout without duplicating the padding/color/decoration rules.
+
+**Verify**
+- `pytest -q` green (116 passed — 5 new tests: default page-number sort order, rating-sort order,
+  manual-sort default-matches-creation-order plus a move-up round trip and a boundary no-op, and
+  overall-rating rendering in both `/recipes` views and a cookbook page).
+- Manual check on an isolated dev server: created 3 recipes in one cookbook with different pages/
+  ratings; confirmed `page` (default), `rating`, and `manual` sorts each produce the expected
+  order; confirmed the sort chips render with the correct one marked `active`; exercised
+  `/recipes/{id}/move` twice via curl and confirmed the resulting manual order matched two swaps
+  applied to the original creation order; confirmed rating stars render on the cookbook page and
+  in both the list and thumbnail views of `/recipes`.

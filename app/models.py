@@ -28,6 +28,7 @@ class Recipe(SQLModel, table=True):
     taste_rating: Optional[int] = None
     effort_rating: Optional[int] = None
     thumbnail: Optional[str] = None
+    manual_position: Optional[int] = None
     diets: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     steps: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     source_photos: list[str] = Field(default_factory=list, sa_column=Column(JSON))

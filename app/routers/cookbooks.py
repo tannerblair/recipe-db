@@ -8,6 +8,24 @@ from ..models import Cookbook, Recipe
 
 router = APIRouter()
 
+SORT_OPTIONS = [
+    ("page", "Page #"),
+    ("created", "Date added"),
+    ("rating", "Rating"),
+    ("manual", "Manual"),
+]
+SORT_VALUES = {value for value, _ in SORT_OPTIONS}
+
+
+def _sorted_recipes(query, sort: str):
+    if sort == "rating":
+        return query.order_by(Recipe.overall_rating.is_(None), Recipe.overall_rating.desc())
+    if sort == "created":
+        return query.order_by(Recipe.created_at.desc())
+    if sort == "manual":
+        return query.order_by(Recipe.manual_position.is_(None), Recipe.manual_position, Recipe.id)
+    return query.order_by(Recipe.page_number.is_(None), Recipe.page_number, Recipe.title)
+
 
 @router.get("/")
 def bookshelf(request: Request, session: Session = Depends(get_session)):
@@ -21,12 +39,17 @@ def bookshelf(request: Request, session: Session = Depends(get_session)):
 
 
 @router.get("/unfiled")
-def unfiled_recipes(request: Request, session: Session = Depends(get_session)):
-    recipes = session.exec(
-        select(Recipe).where(Recipe.cookbook_id.is_(None)).order_by(Recipe.title)
-    ).all()
+def unfiled_recipes(
+    request: Request, sort: str = "page", session: Session = Depends(get_session)
+):
+    if sort not in SORT_VALUES:
+        sort = "page"
+    query = _sorted_recipes(select(Recipe).where(Recipe.cookbook_id.is_(None)), sort)
+    recipes = session.exec(query).all()
     return request.app.state.templates.TemplateResponse(
-        request, "cookbook_detail.html", {"cookbook": None, "recipes": recipes}
+        request,
+        "cookbook_detail.html",
+        {"cookbook": None, "recipes": recipes, "sort": sort, "sort_options": SORT_OPTIONS},
     )
 
 
@@ -61,16 +84,22 @@ async def create_cookbook(
 
 @router.get("/cookbooks/{cookbook_id}")
 def cookbook_detail(
-    cookbook_id: int, request: Request, session: Session = Depends(get_session)
+    cookbook_id: int,
+    request: Request,
+    sort: str = "page",
+    session: Session = Depends(get_session),
 ):
     cookbook = session.get(Cookbook, cookbook_id)
     if cookbook is None:
         raise HTTPException(status_code=404)
-    recipes = session.exec(
-        select(Recipe).where(Recipe.cookbook_id == cookbook_id).order_by(Recipe.title)
-    ).all()
+    if sort not in SORT_VALUES:
+        sort = "page"
+    query = _sorted_recipes(select(Recipe).where(Recipe.cookbook_id == cookbook_id), sort)
+    recipes = session.exec(query).all()
     return request.app.state.templates.TemplateResponse(
-        request, "cookbook_detail.html", {"cookbook": cookbook, "recipes": recipes}
+        request,
+        "cookbook_detail.html",
+        {"cookbook": cookbook, "recipes": recipes, "sort": sort, "sort_options": SORT_OPTIONS},
     )
 
 

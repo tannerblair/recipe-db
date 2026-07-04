@@ -753,6 +753,34 @@ select:focus {
   color: var(--md-on-surface);
 }
 
+.recipe-list a.recipe-list-link {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.recipe-list-row {
+  display: flex;
+  align-items: center;
+}
+
+.rating-inline {
+  font-size: 0.75rem;
+  color: var(--md-on-surface-variant);
+  white-space: nowrap;
+}
+
+.move-controls {
+  padding-right: 1rem;
+}
+
+.cover-rating {
+  font-size: 0.75rem;
+  color: var(--md-on-surface-variant);
+}
+
 .thumb-strip {
   display: flex;
   flex-wrap: wrap;

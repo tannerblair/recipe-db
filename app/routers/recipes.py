@@ -2,7 +2,7 @@ import json
 from typing import Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, func
@@ -85,6 +85,13 @@ def _valid_cookbook_id(session: Session, cookbook_id: int | None) -> int | None:
     if cookbook_id is None:
         return None
     return cookbook_id if session.get(Cookbook, cookbook_id) is not None else None
+
+
+def _next_manual_position(session: Session, cookbook_id: int | None) -> int:
+    current_max = session.exec(
+        select(func.max(Recipe.manual_position)).where(Recipe.cookbook_id == cookbook_id)
+    ).first()
+    return (current_max or 0) + 1
 
 
 @router.get("/scan")
@@ -325,6 +332,7 @@ def create_recipe(payload: RecipeIn, session: Session = Depends(get_session)):
         taste_rating=payload.taste_rating,
         effort_rating=payload.effort_rating,
         diets=_clean_diets(payload.diets),
+        manual_position=_next_manual_position(session, payload.cookbook_id),
     )
     session.add(recipe)
     session.commit()
@@ -431,3 +439,33 @@ def delete_recipe(recipe_id: int, session: Session = Depends(get_session)):
     session.delete(recipe)
     session.commit()
     return RedirectResponse(url="/", status_code=303)
+
+
+@router.post("/recipes/{recipe_id}/move")
+def move_recipe(
+    recipe_id: int, direction: str = Form(...), session: Session = Depends(get_session)
+):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+
+    siblings = session.exec(
+        select(Recipe)
+        .where(Recipe.cookbook_id == recipe.cookbook_id)
+        .order_by(Recipe.manual_position.is_(None), Recipe.manual_position, Recipe.id)
+    ).all()
+    idx = next((i for i, r in enumerate(siblings) if r.id == recipe_id), None)
+    if idx is not None:
+        swap_idx = idx - 1 if direction == "up" else idx + 1 if direction == "down" else idx
+        if 0 <= swap_idx < len(siblings) and swap_idx != idx:
+            other = siblings[swap_idx]
+            recipe.manual_position, other.manual_position = (
+                other.manual_position,
+                recipe.manual_position,
+            )
+            session.add(recipe)
+            session.add(other)
+            session.commit()
+
+    redirect_target = f"/cookbooks/{recipe.cookbook_id}" if recipe.cookbook_id else "/unfiled"
+    return RedirectResponse(url=f"{redirect_target}?sort=manual", status_code=303)

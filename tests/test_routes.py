@@ -502,6 +502,87 @@ def test_recipes_list_filter_by_diet_and_tag_combined(client):
     assert "Vegan Snack" not in resp.text
 
 
+def test_recipes_list_and_thumbnails_show_overall_rating(client):
+    _create_recipe(client, title="Rated Soup", overall_rating=4)
+    _create_recipe(client, title="Unrated Stew")
+
+    resp = client.get("/recipes")
+    # both the list view and thumbnail view render server-side (toggled via CSS),
+    # so the rating appears once in each
+    assert resp.text.count("★★★★☆") == 2
+
+
+def _create_cookbook(client, title):
+    resp = client.post("/cookbooks/new", data={"title": title}, follow_redirects=False)
+    assert resp.status_code == 303
+    return int(resp.headers["location"].rsplit("/", 1)[-1])
+
+
+def test_cookbook_detail_default_sort_is_by_page_number(client, engine):
+    cookbook_id = _create_cookbook(client, "Sort Test Cookbook")
+    _create_recipe(client, title="Page Twenty", cookbook_id=cookbook_id, page_number=20)
+    _create_recipe(client, title="Page Five", cookbook_id=cookbook_id, page_number=5)
+    _create_recipe(client, title="No Page", cookbook_id=cookbook_id)
+
+    resp = client.get(f"/cookbooks/{cookbook_id}")
+    assert resp.status_code == 200
+    order = [
+        resp.text.index("Page Five"),
+        resp.text.index("Page Twenty"),
+        resp.text.index("No Page"),
+    ]
+    assert order == sorted(order)
+
+
+def test_cookbook_detail_sort_by_rating(client):
+    cookbook_id = _create_cookbook(client, "Rating Sort Cookbook")
+    _create_recipe(client, title="Low Rated", cookbook_id=cookbook_id, overall_rating=2)
+    _create_recipe(client, title="High Rated", cookbook_id=cookbook_id, overall_rating=5)
+    _create_recipe(client, title="No Rating", cookbook_id=cookbook_id)
+
+    resp = client.get(f"/cookbooks/{cookbook_id}", params={"sort": "rating"})
+    order = [
+        resp.text.index("High Rated"),
+        resp.text.index("Low Rated"),
+        resp.text.index("No Rating"),
+    ]
+    assert order == sorted(order)
+
+
+def test_cookbook_detail_manual_sort_and_move(client):
+    cookbook_id = _create_cookbook(client, "Manual Sort Cookbook")
+    first_id = _create_recipe(client, title="First Added", cookbook_id=cookbook_id)
+    second_id = _create_recipe(client, title="Second Added", cookbook_id=cookbook_id)
+
+    resp = client.get(f"/cookbooks/{cookbook_id}", params={"sort": "manual"})
+    assert resp.text.index("First Added") < resp.text.index("Second Added")
+    assert 'name="direction" value="up"' in resp.text
+
+    move_resp = client.post(
+        f"/recipes/{second_id}/move", data={"direction": "up"}, follow_redirects=False
+    )
+    assert move_resp.status_code == 303
+    assert move_resp.headers["location"] == f"/cookbooks/{cookbook_id}?sort=manual"
+
+    resp = client.get(f"/cookbooks/{cookbook_id}", params={"sort": "manual"})
+    assert resp.text.index("Second Added") < resp.text.index("First Added")
+
+    # moving the top item further up is a no-op, not an error
+    noop_resp = client.post(
+        f"/recipes/{second_id}/move", data={"direction": "up"}, follow_redirects=False
+    )
+    assert noop_resp.status_code == 303
+    _ = first_id  # keep reference for clarity; ordering already asserted above
+
+
+def test_cookbook_detail_shows_overall_rating(client):
+    cookbook_id = _create_cookbook(client, "Ratings Display Cookbook")
+    _create_recipe(client, title="Great Soup", cookbook_id=cookbook_id, overall_rating=3)
+
+    resp = client.get(f"/cookbooks/{cookbook_id}")
+    assert "★★★☆☆" in resp.text
+
+
 def test_recipes_list_no_results(client):
     _seed_search_recipes(client)
 

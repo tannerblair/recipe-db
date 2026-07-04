@@ -24,10 +24,34 @@
     <a class="btn-primary" href="/scan{{ cookbook_id_param }}">+ Scan recipe</a>
   </div>
 </div>
+<div class="tag-chips">
+  {% for value, label in sort_options %}
+  <a class="tag-chip {% if sort == value %}active{% endif %}"
+     href="?sort={{ value }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
 {% if recipes %}
 <ul class="recipe-list">
   {% for recipe in recipes %}
-  <li><a href="/recipes/{{ recipe.id }}">{{ recipe.title }}</a></li>
+  <li class="recipe-list-row">
+    <a href="/recipes/{{ recipe.id }}" class="recipe-list-link">
+      <span>{{ recipe.title }}</span>
+      {% if recipe.overall_rating %}<span class="rating-inline">{{ star_display(recipe.overall_rating) }}</span>{% endif %}
+    </a>
+    {% if sort == "manual" %}
+    <div class="row-controls move-controls">
+      <form method="post" action="/recipes/{{ recipe.id }}/move" class="inline-form">
+        <input type="hidden" name="direction" value="up">
+        <button type="submit" class="move-up" aria-label="Move up">↑</button>
+      </form>
+      <form method="post" action="/recipes/{{ recipe.id }}/move" class="inline-form">
+        <input type="hidden" name="direction" value="down">
+        <button type="submit" class="move-down" aria-label="Move down">↓</button>
+      </form>
+    </div>
+    {% endif %}
+  </li>
   {% endfor %}
 </ul>
 {% else %}
