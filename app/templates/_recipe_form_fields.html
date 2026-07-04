@@ -51,6 +51,14 @@
   <ol id="steps-list" class="step-list"></ol>
   <button type="button" id="add-step-btn" class="btn-secondary">+ Add step</button>
 
+  <h2>Dietary restrictions</h2>
+  <p class="hint">Tap once for compatible, tap again for compatible if modified.</p>
+  <div class="diet-chip-row" id="f-diets">
+    {% for slug, label in diet_types %}
+    <button type="button" class="diet-chip" data-diet="{{ slug }}" data-label="{{ label }}" data-state="none">{{ label }}</button>
+    {% endfor %}
+  </div>
+
   <h2>Ratings</h2>
   <label>Overall
     <div class="star-rating" id="f-overall-rating">

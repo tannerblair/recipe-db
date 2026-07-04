@@ -511,6 +511,58 @@ select:focus {
   border-color: transparent;
 }
 
+.diet-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.35rem 0 1rem;
+}
+
+.diet-chip {
+  height: 36px;
+  padding: 0 0.9rem;
+  border-radius: var(--md-shape-sm);
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-on-surface);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.diet-chip.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+}
+
+.diet-chip.modified {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+}
+
+.diet-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.diet-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 0.9rem;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-size: 0.8rem;
+}
+
+.diet-badge-modified {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+}
+
 .view-toggle,
 .scale-controls {
   display: flex;

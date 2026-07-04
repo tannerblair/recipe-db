@@ -10,6 +10,7 @@ from sqlalchemy import Engine
 
 from . import db, models  # noqa: F401 -- models import registers tables on SQLModel.metadata
 from .config import settings
+from .diets import DIET_LABELS
 from .routers import cookbooks, recipes, settings as settings_router, shopping
 from .units import format_quantity
 
@@ -55,6 +56,10 @@ def star_display(value: int | None) -> str:
     return "★" * value + "☆" * (5 - value)
 
 
+def diet_label(slug: str) -> str:
+    return DIET_LABELS.get(slug, slug)
+
+
 def create_app(*, engine: Engine | None = None) -> FastAPI:
     app_engine = engine or db.build_engine(settings.data_dir)
 
@@ -74,6 +79,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app.state.templates.env.globals["format_cook_time"] = format_cook_time
     app.state.templates.env.globals["effort_label"] = effort_label
     app.state.templates.env.globals["star_display"] = star_display
+    app.state.templates.env.globals["diet_label"] = diet_label
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 

@@ -226,6 +226,20 @@ wireStarRating("f-overall-rating");
 wireStarRating("f-taste-rating");
 wireSegmentedControl("f-effort-rating");
 
+function setDietChipState(chip, state) {
+  chip.dataset.state = state;
+  chip.classList.toggle("active", state !== "none");
+  chip.classList.toggle("modified", state === "modified");
+  chip.textContent = state === "modified" ? `${chip.dataset.label} (if modified)` : chip.dataset.label;
+}
+
+document.querySelectorAll("#f-diets .diet-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const next = { none: "compatible", compatible: "modified", modified: "none" }[chip.dataset.state];
+    setDietChipState(chip, next);
+  });
+});
+
 function populateForm(data) {
   data = data || {};
   document.getElementById("f-title").value = data.title || "";
@@ -243,6 +257,12 @@ function populateForm(data) {
   setStarRating(document.getElementById("f-overall-rating"), data.overall_rating ?? null);
   setStarRating(document.getElementById("f-taste-rating"), data.taste_rating ?? null);
   setSegmentedControl(document.getElementById("f-effort-rating"), data.effort_rating ?? null);
+
+  const dietsBySlug = new Map((data.diets || []).map((d) => [d.diet, d]));
+  document.querySelectorAll("#f-diets .diet-chip").forEach((chip) => {
+    const entry = dietsBySlug.get(chip.dataset.diet);
+    setDietChipState(chip, entry ? (entry.modified ? "modified" : "compatible") : "none");
+  });
 
   const ingredientsBody = document.getElementById("ingredients-body");
   ingredientsBody.innerHTML = "";
@@ -286,6 +306,10 @@ function serializeForm() {
     return container && container.dataset.value ? parseInt(container.dataset.value, 10) : null;
   };
 
+  const diets = Array.from(document.querySelectorAll("#f-diets .diet-chip"))
+    .filter((chip) => chip.dataset.state !== "none")
+    .map((chip) => ({ diet: chip.dataset.diet, modified: chip.dataset.state === "modified" }));
+
   return {
     title: document.getElementById("f-title").value.trim(),
     servings: toInt(document.getElementById("f-servings").value),
@@ -301,6 +325,7 @@ function serializeForm() {
     overall_rating: ratingValue("f-overall-rating"),
     taste_rating: ratingValue("f-taste-rating"),
     effort_rating: ratingValue("f-effort-rating"),
+    diets: diets,
   };
 }
 

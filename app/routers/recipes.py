@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 
 from .. import claude, images
 from ..db import get_session
+from ..diets import DIET_SLUGS, DIET_TYPES
 from ..models import Cookbook, IngredientLine, Recipe, RecipeTag, Tag
 
 router = APIRouter()
@@ -20,6 +21,11 @@ class IngredientIn(BaseModel):
     unit: str | None = None
     name: str
     note: str | None = None
+
+
+class DietIn(BaseModel):
+    diet: str
+    modified: bool = False
 
 
 class RecipeIn(BaseModel):
@@ -37,6 +43,7 @@ class RecipeIn(BaseModel):
     overall_rating: int | None = None
     taste_rating: int | None = None
     effort_rating: int | None = None
+    diets: list[DietIn] = []
 
 
 class CropRequest(BaseModel):
@@ -63,6 +70,17 @@ def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
         session.add(RecipeTag(recipe_id=recipe_id, tag_id=tag.id))
 
 
+def _clean_diets(diets: list[DietIn]) -> list[dict]:
+    seen: set[str] = set()
+    cleaned = []
+    for d in diets:
+        if d.diet not in DIET_SLUGS or d.diet in seen:
+            continue
+        seen.add(d.diet)
+        cleaned.append({"diet": d.diet, "modified": d.modified})
+    return cleaned
+
+
 def _valid_cookbook_id(session: Session, cookbook_id: int | None) -> int | None:
     if cookbook_id is None:
         return None
@@ -82,6 +100,7 @@ def scan_page(
         {
             "cookbooks": cookbooks,
             "default_cookbook_id": _valid_cookbook_id(session, cookbook_id),
+            "diet_types": DIET_TYPES,
         },
     )
 
@@ -97,7 +116,12 @@ def new_recipe_form(
     return request.app.state.templates.TemplateResponse(
         request,
         "recipe_form.html",
-        {"cookbooks": cookbooks, "recipe": None, "initial_json": json.dumps(initial)},
+        {
+            "cookbooks": cookbooks,
+            "recipe": None,
+            "initial_json": json.dumps(initial),
+            "diet_types": DIET_TYPES,
+        },
     )
 
 
@@ -239,11 +263,17 @@ def edit_recipe_form(
         "overall_rating": recipe.overall_rating,
         "taste_rating": recipe.taste_rating,
         "effort_rating": recipe.effort_rating,
+        "diets": recipe.diets,
     }
     return request.app.state.templates.TemplateResponse(
         request,
         "recipe_form.html",
-        {"cookbooks": cookbooks, "recipe": recipe, "initial_json": json.dumps(initial)},
+        {
+            "cookbooks": cookbooks,
+            "recipe": recipe,
+            "initial_json": json.dumps(initial),
+            "diet_types": DIET_TYPES,
+        },
     )
 
 
@@ -285,6 +315,7 @@ def create_recipe(payload: RecipeIn, session: Session = Depends(get_session)):
         overall_rating=payload.overall_rating,
         taste_rating=payload.taste_rating,
         effort_rating=payload.effort_rating,
+        diets=_clean_diets(payload.diets),
     )
     session.add(recipe)
     session.commit()
@@ -326,6 +357,7 @@ def update_recipe(
     recipe.overall_rating = payload.overall_rating
     recipe.taste_rating = payload.taste_rating
     recipe.effort_rating = payload.effort_rating
+    recipe.diets = _clean_diets(payload.diets)
     session.add(recipe)
 
     session.exec(delete(IngredientLine).where(IngredientLine.recipe_id == recipe_id))

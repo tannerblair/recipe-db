@@ -295,3 +295,46 @@ landed as Unfiled until edited afterward.
   `?cookbook_id=1`; `GET /recipes/new?cookbook_id=1` embeds `{"cookbook_id": 1}` in
   `initial-data`; `GET /scan?cookbook_id=1` embeds `DEFAULT_COOKBOOK_ID = 1;`; an invalid id
   (`999`) correctly falls back to `null` in both cases.
+
+## M18 — Dietary restriction tracking (Vegetarian / Vegan / Gluten-Free / Dairy-Free / Nut-Free)
+
+Not in the original plan — added after M17 shipped. Owner wanted to record, per recipe, which of
+a small set of diets it's compatible with, where each one can additionally be marked "if
+modified" (the recipe has notes/steps for a substitution that makes it compatible, rather than
+being compatible as written). Asked whether the diet list should be fixed or free-form like tags;
+owner chose fixed/curated for consistency and easy filtering later.
+
+**What changed:**
+- New `app/diets.py`: `DIET_TYPES` (ordered list of `(slug, label)` pairs — vegetarian, vegan,
+  gluten_free, dairy_free, nut_free) plus derived `DIET_LABELS`/`DIET_SLUGS`. Single source of
+  truth for the curated set, imported by both the router and `main.py`.
+- `Recipe.diets`: new JSON column, `list[dict]` shaped like `[{"diet": "vegan", "modified": bool}]`
+  — same JSON-column pattern already used for `steps`/`source_photos`, so no join table and no
+  migration machinery needed (dev DB is recreated from `create_all`, per the project's existing
+  migration policy for test data).
+- `RecipeIn` gained a `diets: list[DietIn]` field; `_clean_diets()` in `app/routers/recipes.py`
+  drops anything not in `DIET_SLUGS` and de-dupes by slug (defense against a stale/forged
+  payload) before it's stored on create/update.
+- `scan_page`, `new_recipe_form`, and `edit_recipe_form` all now pass `diet_types=DIET_TYPES`
+  into the shared form context; `edit_recipe_form`'s `initial_json` also includes the recipe's
+  current `diets` so the edit page reopens with the right chips pre-filled.
+- `_recipe_form_fields.html` gained a "Dietary restrictions" section: one chip per diet type,
+  each a 3-state toggle (`none` → `compatible` → `modified` → `none` on click), styled distinctly
+  when modified (tertiary-container color vs secondary-container). `app.js`'s `populateForm()` /
+  `serializeForm()` read and write these chips against the new `diets` field, mirroring the
+  existing star-rating/segmented-control wiring pattern.
+- `recipe_detail.html` displays the recorded diets as badges (e.g. "Vegan", "Gluten-Free (if
+  modified)") right below the ratings row, via a new `diet_label()` Jinja global registered in
+  `main.py`.
+- Deliberately did not add diet-based filtering to `/recipes` in this pass — out of scope for
+  "track the information," and a good candidate for a follow-up if the owner wants to browse by
+  diet later.
+
+**Verify**
+- `node --check app/static/app.js` clean; `pytest -q` green (109 passed — 3 new tests covering
+  create-with-diets round-trip, unknown/duplicate diet filtering, and update-then-reflected-in-
+  edit-form).
+- Manual check on an isolated dev server: created a recipe via the API with a plain "vegan" diet
+  and a "gluten_free" diet marked modified; confirmed both badges render correctly on the detail
+  page (including the "(if modified)" suffix only on the modified one) and that the edit page's
+  `initial_json` carries the same two entries back out.

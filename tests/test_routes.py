@@ -244,6 +244,62 @@ def test_update_recipe_ratings_and_cook_time(client, engine):
     assert "High" in detail.text
 
 
+def test_create_recipe_with_diets(client, engine):
+    payload = dict(RECIPE_PAYLOAD)
+    payload["diets"] = [
+        {"diet": "vegetarian", "modified": False},
+        {"diet": "gluten_free", "modified": True},
+    ]
+
+    resp = client.post("/api/recipes", json=payload)
+    assert resp.status_code == 200
+    recipe_id = resp.json()["id"]
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.diets == [
+            {"diet": "vegetarian", "modified": False},
+            {"diet": "gluten_free", "modified": True},
+        ]
+
+    detail = client.get(f"/recipes/{recipe_id}")
+    assert "Vegetarian" in detail.text
+    assert "Gluten-Free (if modified)" in detail.text
+
+
+def test_create_recipe_ignores_unknown_and_duplicate_diets(client, engine):
+    payload = dict(RECIPE_PAYLOAD)
+    payload["diets"] = [
+        {"diet": "vegan", "modified": False},
+        {"diet": "vegan", "modified": True},
+        {"diet": "keto", "modified": False},
+    ]
+
+    resp = client.post("/api/recipes", json=payload)
+    recipe_id = resp.json()["id"]
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.diets == [{"diet": "vegan", "modified": False}]
+
+
+def test_update_recipe_diets(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    updated_payload = dict(RECIPE_PAYLOAD)
+    updated_payload["diets"] = [{"diet": "dairy_free", "modified": False}]
+    put_resp = client.put(f"/api/recipes/{recipe_id}", json=updated_payload)
+    assert put_resp.status_code == 200
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.diets == [{"diet": "dairy_free", "modified": False}]
+
+    edit_page = client.get(f"/recipes/{recipe_id}/edit")
+    assert '"diet": "dairy_free"' in edit_page.text
+
+
 def test_update_recipe_via_api(client, engine):
     resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
     recipe_id = resp.json()["id"]

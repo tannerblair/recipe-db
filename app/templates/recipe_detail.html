@@ -25,6 +25,16 @@
   </div>
   {% endif %}
 
+  {% if recipe.diets %}
+  <div class="diet-badges">
+    {% for d in recipe.diets %}
+    <span class="diet-badge{% if d.modified %} diet-badge-modified{% endif %}">
+      {{ diet_label(d.diet) }}{% if d.modified %} (if modified){% endif %}
+    </span>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   {% if tags %}
   <div class="tag-chips">
     {% for t in tags %}<span class="tag-chip">{{ t }}</span>{% endfor %}
