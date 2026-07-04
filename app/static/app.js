@@ -726,3 +726,75 @@ document.getElementById("view-thumb-btn")?.addEventListener("click", () => {
 });
 
 applyRecipesViewMode(localStorage.getItem(RECIPES_VIEW_KEY) || "list");
+
+// --- cooking mode --------------------------------------------------------------
+
+(function initCookingMode() {
+  const container = document.getElementById("cooking-mode");
+  if (!container) return;
+
+  const steps = Array.from(document.querySelectorAll(".cooking-step"));
+  const stepDisplay = document.getElementById("step-display");
+  const indicator = document.getElementById("cooking-step-indicator");
+  const prevBtn = document.getElementById("cooking-prev-btn");
+  const nextBtn = document.getElementById("cooking-next-btn");
+  if (steps.length === 0) return;
+
+  let currentIndex = 0;
+
+  function showStep(index) {
+    currentIndex = Math.max(0, Math.min(index, steps.length - 1));
+    steps.forEach((el, i) => el.classList.toggle("hidden", i !== currentIndex));
+    if (indicator) indicator.textContent = `${currentIndex + 1} / ${steps.length}`;
+    if (prevBtn) prevBtn.disabled = currentIndex === 0;
+    if (nextBtn) nextBtn.disabled = currentIndex === steps.length - 1;
+    history.replaceState(null, "", `#step-${currentIndex + 1}`);
+  }
+
+  prevBtn?.addEventListener("click", () => showStep(currentIndex - 1));
+  nextBtn?.addEventListener("click", () => showStep(currentIndex + 1));
+
+  document.getElementById("toggle-ingredients-btn")?.addEventListener("click", () => {
+    document.getElementById("ingredients-panel")?.classList.toggle("hidden");
+  });
+
+  if (stepDisplay) {
+    const SWIPE_THRESHOLD = 50;
+    const TAP_MOVE_THRESHOLD = 10; // below this, sensor jitter still counts as a tap
+    let touchStartX = null;
+    let suppressNextClick = false;
+
+    stepDisplay.addEventListener("touchstart", (event) => {
+      touchStartX = event.touches[0].clientX;
+    });
+
+    stepDisplay.addEventListener("touchend", (event) => {
+      if (touchStartX === null) return;
+      const deltaX = event.changedTouches[0].clientX - touchStartX;
+      touchStartX = null;
+      if (Math.abs(deltaX) > SWIPE_THRESHOLD) {
+        showStep(deltaX < 0 ? currentIndex + 1 : currentIndex - 1);
+        suppressNextClick = true;
+      } else if (Math.abs(deltaX) > TAP_MOVE_THRESHOLD) {
+        // A partial drag that didn't clear the swipe threshold - not a deliberate tap.
+        suppressNextClick = true;
+      }
+    });
+
+    // Large tap zones as a non-swipe fallback: tap the right half to advance,
+    // the left half to go back. Ignored if this tap was actually a swipe/drag.
+    stepDisplay.addEventListener("click", (event) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+      const rect = stepDisplay.getBoundingClientRect();
+      const tappedRight = event.clientX - rect.left > rect.width / 2;
+      showStep(tappedRight ? currentIndex + 1 : currentIndex - 1);
+    });
+  }
+
+  const hashMatch = window.location.hash.match(/^#step-(\d+)$/);
+  const initialIndex = hashMatch ? parseInt(hashMatch[1], 10) - 1 : 0;
+  showStep(initialIndex);
+})();

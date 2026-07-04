@@ -69,7 +69,12 @@
     {% endfor %}
   </ul>
 
-  <h2>Steps</h2>
+  <div class="grid-header">
+    <h2>Steps</h2>
+    {% if recipe.steps %}
+    <a href="/recipes/{{ recipe.id }}/cook" class="btn-primary">▶ Start cooking</a>
+    {% endif %}
+  </div>
   <ol class="step-view-list">
     {% for step in recipe.steps %}
     <li>{{ step }}</li>

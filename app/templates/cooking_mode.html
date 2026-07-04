@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Cooking: {{ recipe.title }}{% endblock %}
+{% block content %}
+<div id="cooking-mode">
+  <div class="cooking-header">
+    <a href="/recipes/{{ recipe.id }}" class="cooking-exit">✕ Exit</a>
+    <span class="cooking-title">{{ recipe.title }}</span>
+    <button type="button" id="toggle-ingredients-btn" class="cooking-ingredients-toggle">Ingredients</button>
+  </div>
+
+  <div id="ingredients-panel" class="ingredients-panel hidden">
+    {% if ingredient_lines %}
+    <ul class="ingredient-view-list">
+      {% for line in ingredient_lines %}
+      <li class="ingredient-view-row">
+        <span class="ing-qty-display">{{ format_quantity(line.quantity, line.unit) }}</span>
+        {% if line.unit %}<span class="ing-unit-display">{{ line.unit }}</span>{% endif %}
+        <span class="ing-name-display">{{ line.name }}</span>
+        {% if line.note %}<span class="ing-note-display">({{ line.note }})</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-state">No ingredients listed.</p>
+    {% endif %}
+  </div>
+
+  {% if recipe.steps %}
+  <div id="step-display" class="step-display">
+    {% for step in recipe.steps %}
+    <div class="cooking-step{% if not loop.first %} hidden{% endif %}" data-step-index="{{ loop.index0 }}">{{ step }}</div>
+    {% endfor %}
+  </div>
+
+  <div class="cooking-nav">
+    <button type="button" id="cooking-prev-btn" class="cooking-nav-btn">‹ Prev</button>
+    <span id="cooking-step-indicator" class="cooking-step-indicator">1 / {{ recipe.steps | length }}</span>
+    <button type="button" id="cooking-next-btn" class="cooking-nav-btn">Next ›</button>
+  </div>
+  {% else %}
+  <p class="empty-state">This recipe has no steps to cook.</p>
+  {% endif %}
+</div>
+{% endblock %}

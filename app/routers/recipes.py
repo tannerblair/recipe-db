@@ -163,6 +163,25 @@ def recipe_detail(
     )
 
 
+@router.get("/recipes/{recipe_id}/cook")
+def cooking_mode(
+    recipe_id: int, request: Request, session: Session = Depends(get_session)
+):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+    ingredient_lines = session.exec(
+        select(IngredientLine)
+        .where(IngredientLine.recipe_id == recipe_id)
+        .order_by(IngredientLine.position)
+    ).all()
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "cooking_mode.html",
+        {"recipe": recipe, "ingredient_lines": ingredient_lines},
+    )
+
+
 @router.get("/recipes/{recipe_id}/edit")
 def edit_recipe_form(
     recipe_id: int, request: Request, session: Session = Depends(get_session)

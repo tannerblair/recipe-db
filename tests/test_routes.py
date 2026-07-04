@@ -528,3 +528,32 @@ def test_crop_photo_missing_target_id_404(client):
         },
     )
     assert resp.status_code == 404
+
+
+def test_cooking_mode_renders_for_real_recipe(client):
+    recipe_id = _create_recipe(
+        client,
+        title="Cook Along",
+        steps=["Step one.", "Step two.", "Step three."],
+    )
+
+    resp = client.get(f"/recipes/{recipe_id}/cook")
+    assert resp.status_code == 200
+    assert "Step one." in resp.text
+    assert "Step two." in resp.text
+    assert 'id="cooking-prev-btn"' in resp.text
+    assert 'id="cooking-next-btn"' in resp.text
+    assert 'id="toggle-ingredients-btn"' in resp.text
+
+
+def test_cooking_mode_404_for_missing_recipe(client):
+    resp = client.get("/recipes/999/cook")
+    assert resp.status_code == 404
+
+
+def test_cooking_mode_handles_no_steps(client):
+    recipe_id = _create_recipe(client, title="No Steps Recipe", steps=[])
+
+    resp = client.get(f"/recipes/{recipe_id}/cook")
+    assert resp.status_code == 200
+    assert "no steps to cook" in resp.text.lower()
