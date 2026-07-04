@@ -894,18 +894,3 @@ select {
   color: var(--muted);
   white-space: nowrap;
 }
-
-.scan-mode-toggle {
-  margin-bottom: 1rem;
-}
-
-.local-guess-banner {
-  background: var(--chip-bg);
-  border-radius: 8px;
-  padding: 1rem;
-  margin-bottom: 1rem;
-}
-
-.local-guess-banner p {
-  margin-top: 0;
-}

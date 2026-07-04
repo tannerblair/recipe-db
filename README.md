@@ -11,15 +11,6 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Local (non-AI) scanning uses [Tesseract](https://github.com/tesseract-ocr/tesseract) via
-`pytesseract`, which wraps the system `tesseract` binary — install it separately, it's not a
-Python package:
-
-```bash
-brew install tesseract   # macOS
-# or: apt-get install tesseract-ocr   # Debian/Ubuntu
-```
-
 Create a `.env` file at the repo root (gitignored) with your Anthropic API key:
 
 ```
@@ -97,17 +88,6 @@ meant for a trusted home network only (see `SPEC.md` §8).
 All state — the SQLite database and every photo — lives under the mounted volume
 (`~/recipe-db-data` for the quadlet, `./recipe-db-data` for compose). Back up that one directory
 and you have everything; there's nothing else to restore.
-
-## Scan modes: Local vs AI
-
-The Scan page offers two modes:
-
-- **Local** (default) — runs OCR on-device via Tesseract, then guesses at title/servings/
-  ingredients/steps with simple heuristics. Free and instant, but noticeably less accurate on
-  messy or multi-column cookbook layouts than the AI path — treat it as a rough first draft.
-  A "Submit to AI instead" button appears after a local scan and re-runs the same photos through
-  Claude without re-uploading them.
-- **AI** — the original Claude vision + structured-output pipeline (see below for cost).
 
 ## Model switching and cost
 

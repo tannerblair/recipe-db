@@ -4,27 +4,18 @@
 <h1>Scan recipe</h1>
 
 <div id="capture-section">
-  <div class="scan-mode-toggle view-toggle">
-    <button type="button" id="scan-mode-local-btn" class="view-toggle-btn active">Local (free)</button>
-    <button type="button" id="scan-mode-ai-btn" class="view-toggle-btn">AI (Claude)</button>
-  </div>
   <input type="file" id="photo-input" accept="image/*" capture="environment" multiple>
   <div id="thumbnail-strip" class="thumb-strip"></div>
   <button type="button" id="scan-btn" class="btn-primary" disabled>Scan</button>
+  <div id="scan-spinner" class="spinner hidden">Scanning…</div>
   <div id="scan-error" class="error hidden">
     <p id="scan-error-message"></p>
     <button type="button" id="enter-manually-btn" class="btn-secondary">Enter manually</button>
   </div>
 </div>
 
-<div id="scan-spinner" class="spinner hidden">Working…</div>
-
 <div id="review-section" class="hidden">
   <h2>Review</h2>
-  <div id="local-guess-banner" class="local-guess-banner hidden">
-    <p>Scanned locally — this is a rough guess, not AI-quality. Check every field carefully.</p>
-    <button type="button" id="submit-to-ai-btn" class="btn-primary">Submit to AI instead</button>
-  </div>
   {% include "_recipe_form_fields.html" %}
   <button type="button" id="save-btn" class="btn-primary">Save recipe</button>
 </div>

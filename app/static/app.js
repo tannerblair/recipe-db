@@ -308,24 +308,6 @@ document.getElementById("photo-input")?.addEventListener("change", (event) => {
   renderThumbnailStrip();
 });
 
-let scanMode = "local";
-
-document.getElementById("scan-mode-local-btn")?.addEventListener("click", () => {
-  scanMode = "local";
-  document.getElementById("scan-mode-local-btn").classList.add("active");
-  document.getElementById("scan-mode-ai-btn").classList.remove("active");
-});
-
-document.getElementById("scan-mode-ai-btn")?.addEventListener("click", () => {
-  scanMode = "ai";
-  document.getElementById("scan-mode-ai-btn").classList.add("active");
-  document.getElementById("scan-mode-local-btn").classList.remove("active");
-});
-
-function showLocalGuessBanner(show) {
-  document.getElementById("local-guess-banner")?.classList.toggle("hidden", !show);
-}
-
 document.getElementById("scan-btn")?.addEventListener("click", async () => {
   const spinner = document.getElementById("scan-spinner");
   const errorBox = document.getElementById("scan-error");
@@ -334,11 +316,9 @@ document.getElementById("scan-btn")?.addEventListener("click", async () => {
 
   const formData = new FormData();
   selectedPhotos.forEach((file) => formData.append("photos", file));
-  const usedLocalMode = scanMode === "local";
-  const endpoint = usedLocalMode ? "/api/scan-local" : "/api/scan";
 
   try {
-    const resp = await fetch(endpoint, { method: "POST", body: formData });
+    const resp = await fetch("/api/scan", { method: "POST", body: formData });
     const data = await resp.json();
     spinner.classList.add("hidden");
     if (!resp.ok) {
@@ -349,7 +329,6 @@ document.getElementById("scan-btn")?.addEventListener("click", async () => {
     }
     document.getElementById("capture-section").classList.add("hidden");
     document.getElementById("review-section").classList.remove("hidden");
-    showLocalGuessBanner(usedLocalMode);
     populateForm({ ...data.parsed, source_photos: data.source_photos });
   } catch (err) {
     spinner.classList.add("hidden");
@@ -364,35 +343,7 @@ document.getElementById("enter-manually-btn")?.addEventListener("click", () => {
   const sourcePhotos = JSON.parse(errorBox.dataset.sourcePhotos || "[]");
   document.getElementById("capture-section").classList.add("hidden");
   document.getElementById("review-section").classList.remove("hidden");
-  showLocalGuessBanner(false);
   populateForm({ source_photos: sourcePhotos });
-});
-
-document.getElementById("submit-to-ai-btn")?.addEventListener("click", async () => {
-  const sourcePhotos = JSON.parse(document.getElementById("f-source-photos").value || "[]");
-  if (sourcePhotos.length === 0) return;
-
-  const spinner = document.getElementById("scan-spinner");
-  spinner.classList.remove("hidden");
-
-  try {
-    const resp = await fetch("/api/scan-escalate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source_photos: sourcePhotos }),
-    });
-    const data = await resp.json();
-    spinner.classList.add("hidden");
-    if (!resp.ok) {
-      alert(data.detail || "Could not reach the AI. Try again.");
-      return;
-    }
-    showLocalGuessBanner(false);
-    populateForm({ ...data.parsed, source_photos: data.source_photos });
-  } catch (err) {
-    spinner.classList.add("hidden");
-    alert("Could not reach the server. Check your connection.");
-  }
 });
 
 document.getElementById("add-ingredient-btn")?.addEventListener("click", () => addIngredientRow());

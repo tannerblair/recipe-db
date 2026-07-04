@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func
 from sqlmodel import Session, select
 
-from .. import claude, images, local_ocr
+from .. import claude, images
 from ..db import get_session
 from ..models import Cookbook, IngredientLine, Recipe, RecipeTag, Tag
 
@@ -45,10 +45,6 @@ class CropRequest(BaseModel):
     angle: int = 0
     target: Literal["cookbook_cover", "recipe_thumbnail"]
     target_id: int | None = None
-
-
-class ScanEscalateRequest(BaseModel):
-    source_photos: list[str]
 
 
 def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
@@ -252,47 +248,6 @@ async def scan(photos: list[UploadFile] = File(...)):
         )
 
     return {"parsed": parsed.model_dump(), "source_photos": source_photos}
-
-
-@router.post("/api/scan-local")
-async def scan_local(photos: list[UploadFile] = File(...)):
-    source_photos = []
-    raw_images = []
-    for photo in photos:
-        data = await photo.read()
-        try:
-            source_photos.append(images.save_upload(data))
-        except ValueError as e:
-            return JSONResponse(status_code=400, content={"detail": str(e)})
-        raw_images.append(data)
-
-    combined_text = "\n".join(local_ocr.extract_text(img) for img in raw_images)
-    parsed = local_ocr.heuristic_parse(combined_text)
-
-    return {"parsed": parsed.model_dump(), "source_photos": source_photos}
-
-
-@router.post("/api/scan-escalate")
-def scan_escalate(payload: ScanEscalateRequest):
-    prepared_images = []
-    for relative_path in payload.source_photos:
-        try:
-            path = images.resolve_photo_path(relative_path)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
-        if not path.is_file():
-            raise HTTPException(status_code=400, detail="Source photo not found.")
-        prepared_images.append(images.prepare_for_api(path.read_bytes()))
-
-    try:
-        parsed = claude.scan_photos(prepared_images)
-    except claude.ScanError as e:
-        return JSONResponse(
-            status_code=502,
-            content={"detail": str(e), "source_photos": payload.source_photos},
-        )
-
-    return {"parsed": parsed.model_dump(), "source_photos": payload.source_photos}
 
 
 @router.post("/api/recipes")

@@ -5,6 +5,5 @@ jinja2
 python-multipart
 anthropic
 pillow
-pytesseract
 pytest
 httpx
