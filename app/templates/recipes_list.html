@@ -22,93 +22,86 @@
 
   <div class="filter-bar">
     <div class="filter-dropdown">
-      <button type="button" class="filter-dropdown-btn{% if rating_value %} active{% endif %}">
-        Rating{% if rating_value %}: {{ "≥" if rating_cmp == "gte" else "≤" }}{{ rating_value }}{% endif %} ▾
+      <button type="button" class="filter-dropdown-btn{% if rating_min %} active{% endif %}">
+        Rating{% if rating_min %}: ≥{{ rating_min }}★{% endif %} ▾
       </button>
       <div class="filter-dropdown-menu hidden">
-        <label>Comparison
-          <select name="rating_cmp">
-            <option value="gte" {% if rating_cmp == "gte" %}selected{% endif %}>at least</option>
-            <option value="lte" {% if rating_cmp == "lte" %}selected{% endif %}>at most</option>
-          </select>
-        </label>
-        <label>Value
-          <input type="number" name="rating_value" min="1" max="5" placeholder="e.g. 4"
-                 value="{{ rating_value if rating_value is not none else '' }}">
-        </label>
+        <label>Minimum rating</label>
+        <div class="star-rating" id="filter-rating-stars" data-value="{{ rating_min if rating_min is not none else '' }}">
+          <input type="hidden" name="rating_min" value="{{ rating_min if rating_min is not none else '' }}">
+          {% for n in range(1, 6) %}
+          <button type="button" class="star{% if rating_min and n <= rating_min %} filled{% endif %}" data-star="{{ n }}">★</button>
+          {% endfor %}
+        </div>
         <div class="filter-dropdown-actions">
           <button type="submit" class="btn-primary">Apply</button>
-          <button type="button" class="btn-secondary filter-clear-btn" data-clear="rating_value">Clear</button>
+          <button type="button" class="btn-secondary filter-clear-btn" data-clear="rating_min">Clear</button>
         </div>
       </div>
     </div>
 
     <div class="filter-dropdown">
-      <button type="button" class="filter-dropdown-btn{% if cook_time_value %} active{% endif %}">
-        Cook time{% if cook_time_value %}: {{ "≥" if cook_time_cmp == "gte" else "≤" }}{{ cook_time_value }}m{% endif %} ▾
+      <button type="button" class="filter-dropdown-btn{% if cook_time_min or cook_time_max %} active{% endif %}">
+        Cook time{% if cook_time_min or cook_time_max %}: {{ cook_time_min or 0 }}–{{ cook_time_max or "240" }}m{% endif %} ▾
       </button>
       <div class="filter-dropdown-menu hidden">
-        <label>Comparison
-          <select name="cook_time_cmp">
-            <option value="lte" {% if cook_time_cmp == "lte" %}selected{% endif %}>at most</option>
-            <option value="gte" {% if cook_time_cmp == "gte" %}selected{% endif %}>at least</option>
-          </select>
+        <label>Min minutes
+          <input type="number" name="cook_time_min" min="0" placeholder="0" class="range-linked-input"
+                 value="{{ cook_time_min if cook_time_min is not none else '' }}">
         </label>
-        <label>Minutes
-          <input type="number" name="cook_time_value" min="0" placeholder="e.g. 30"
-                 value="{{ cook_time_value if cook_time_value is not none else '' }}">
+        <input type="range" min="0" max="240" step="5" value="{{ cook_time_min or 0 }}"
+               class="range-slider" data-target="cook_time_min">
+        <label>Max minutes
+          <input type="number" name="cook_time_max" min="0" placeholder="240" class="range-linked-input"
+                 value="{{ cook_time_max if cook_time_max is not none else '' }}">
         </label>
+        <input type="range" min="0" max="240" step="5" value="{{ cook_time_max or 240 }}"
+               class="range-slider" data-target="cook_time_max">
         <div class="filter-dropdown-actions">
           <button type="submit" class="btn-primary">Apply</button>
-          <button type="button" class="btn-secondary filter-clear-btn" data-clear="cook_time_value">Clear</button>
+          <button type="button" class="btn-secondary filter-clear-btn" data-clear="cook_time_min,cook_time_max">Clear</button>
         </div>
       </div>
     </div>
 
     <div class="filter-dropdown">
-      <button type="button" class="filter-dropdown-btn{% if effort_value %} active{% endif %}">
-        Effort{% if effort_value %}: {{ "≥" if effort_cmp == "gte" else "≤" }}{{ effort_label(effort_value) }}{% endif %} ▾
+      <button type="button" class="filter-dropdown-btn{% if effort_min or effort_max %} active{% endif %}">
+        Effort{% if effort_min or effort_max %}: {{ effort_label(effort_min) or "Low" }}–{{ effort_label(effort_max) or "High" }}{% endif %} ▾
       </button>
       <div class="filter-dropdown-menu hidden">
-        <label>Comparison
-          <select name="effort_cmp">
-            <option value="lte" {% if effort_cmp == "lte" %}selected{% endif %}>at most</option>
-            <option value="gte" {% if effort_cmp == "gte" %}selected{% endif %}>at least</option>
-          </select>
+        <label>Min effort
+          <span class="range-value-label" data-label-for="effort_min">{{ effort_label(effort_min) or "Low" }}</span>
         </label>
-        <label>Level
-          <select name="effort_value">
-            <option value="" {% if effort_value is none %}selected{% endif %}>Any</option>
-            <option value="1" {% if effort_value == 1 %}selected{% endif %}>Low</option>
-            <option value="2" {% if effort_value == 2 %}selected{% endif %}>Medium-Low</option>
-            <option value="3" {% if effort_value == 3 %}selected{% endif %}>Medium</option>
-            <option value="4" {% if effort_value == 4 %}selected{% endif %}>Medium-High</option>
-            <option value="5" {% if effort_value == 5 %}selected{% endif %}>High</option>
-          </select>
+        <input type="range" min="1" max="5" step="1" value="{{ effort_min or 1 }}"
+               class="range-slider effort-range-slider" data-target="effort_min">
+        <input type="hidden" name="effort_min" value="{{ effort_min if effort_min is not none else '' }}">
+        <label>Max effort
+          <span class="range-value-label" data-label-for="effort_max">{{ effort_label(effort_max) or "High" }}</span>
         </label>
+        <input type="range" min="1" max="5" step="1" value="{{ effort_max or 5 }}"
+               class="range-slider effort-range-slider" data-target="effort_max">
+        <input type="hidden" name="effort_max" value="{{ effort_max if effort_max is not none else '' }}">
         <div class="filter-dropdown-actions">
           <button type="submit" class="btn-primary">Apply</button>
-          <button type="button" class="btn-secondary filter-clear-btn" data-clear="effort_value">Clear</button>
+          <button type="button" class="btn-secondary filter-clear-btn" data-clear="effort_min,effort_max">Clear</button>
         </div>
       </div>
     </div>
 
     <div class="filter-dropdown">
       <button type="button" class="filter-dropdown-btn{% if diet %} active{% endif %}">
-        Diet{% if diet %}: {{ diet_label(diet) }}{% endif %} ▾
+        Diet{% if diet %}: {% for slug in diet %}{{ diet_label(slug) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %} ▾
       </button>
       <div class="filter-dropdown-menu hidden">
-        <label>Diet
-          <select name="diet">
-            <option value="" {% if not diet %}selected{% endif %}>Any</option>
-            {% for slug, label in diet_types %}
-            <option value="{{ slug }}" {% if diet == slug %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
+        {% for slug, label in diet_types %}
+        <label class="filter-checkbox-label">
+          <input type="checkbox" name="diet" value="{{ slug }}" {% if slug in diet %}checked{% endif %}>
+          {{ label }}
         </label>
+        {% endfor %}
         <div class="filter-dropdown-actions">
           <button type="submit" class="btn-primary">Apply</button>
-          <button type="button" class="btn-secondary filter-clear-btn" data-clear="diet">Clear</button>
+          <button type="button" class="btn-secondary filter-clear-btn" data-clear-checkboxes="diet">Clear</button>
         </div>
       </div>
     </div>

@@ -475,6 +475,20 @@ def test_recipes_list_filter_by_diet(client):
     assert "Tomato Soup" not in resp.text
 
 
+def test_recipes_list_filter_by_multiple_diets_is_any_match(client):
+    _create_recipe(client, title="Vegan Soup", diets=[{"diet": "vegan", "modified": False}])
+    _create_recipe(
+        client, title="Vegetarian Stew", diets=[{"diet": "vegetarian", "modified": False}]
+    )
+    _create_recipe(client, title="Meat Chili")
+
+    resp = client.get("/recipes", params={"diet": ["vegan", "vegetarian"]})
+    assert resp.status_code == 200
+    assert "Vegan Soup" in resp.text
+    assert "Vegetarian Stew" in resp.text
+    assert "Meat Chili" not in resp.text
+
+
 def test_recipes_list_filter_by_diet_and_tag_combined(client):
     _create_recipe(
         client,
@@ -512,41 +526,43 @@ def test_recipes_list_and_thumbnails_show_overall_rating(client):
     assert resp.text.count("★★★★☆") == 3
 
 
-def test_recipes_list_filter_by_rating_at_least(client):
+def test_recipes_list_filter_by_minimum_rating(client):
     _create_recipe(client, title="Great Soup", overall_rating=5)
     _create_recipe(client, title="Okay Soup", overall_rating=3)
     _create_recipe(client, title="Unrated Soup")
 
-    resp = client.get("/recipes", params={"rating_value": 4})
+    resp = client.get("/recipes", params={"rating_min": 4})
     assert "Great Soup" in resp.text
     assert "Okay Soup" not in resp.text
     assert "Unrated Soup" not in resp.text
 
 
-def test_recipes_list_filter_by_cook_time_at_most(client):
+def test_recipes_list_filter_by_cook_time_range(client):
     _create_recipe(client, title="Quick Soup", cook_time_minutes=15)
     _create_recipe(client, title="Slow Soup", cook_time_minutes=120)
+    _create_recipe(client, title="Too Quick Soup", cook_time_minutes=2)
     _create_recipe(client, title="No Time Soup")
 
-    resp = client.get("/recipes", params={"cook_time_value": 30})
+    resp = client.get("/recipes", params={"cook_time_min": 5, "cook_time_max": 30})
     assert "Quick Soup" in resp.text
     assert "Slow Soup" not in resp.text
+    assert "Too Quick Soup" not in resp.text
     assert "No Time Soup" not in resp.text
 
+    resp = client.get("/recipes", params={"cook_time_max": 30})
+    assert "Quick Soup" in resp.text
+    assert "Too Quick Soup" in resp.text
+    assert "Slow Soup" not in resp.text
 
-def test_recipes_list_filter_by_effort_and_rating_combined(client):
+
+def test_recipes_list_filter_by_effort_range_and_rating_combined(client):
     _create_recipe(client, title="Easy Great Soup", effort_rating=1, overall_rating=5)
     _create_recipe(client, title="Hard Great Soup", effort_rating=5, overall_rating=5)
     _create_recipe(client, title="Easy Bad Soup", effort_rating=1, overall_rating=2)
 
     resp = client.get(
         "/recipes",
-        params={
-            "effort_cmp": "lte",
-            "effort_value": 2,
-            "rating_cmp": "gte",
-            "rating_value": 4,
-        },
+        params={"effort_max": 2, "rating_min": 4},
     )
     assert "Easy Great Soup" in resp.text
     assert "Hard Great Soup" not in resp.text
@@ -577,13 +593,11 @@ def test_recipes_list_tolerates_empty_filter_fields_from_form_submission(client)
     resp = client.get(
         "/recipes",
         params={
-            "rating_cmp": "gte",
-            "rating_value": "",
-            "cook_time_cmp": "lte",
-            "cook_time_value": "",
-            "effort_cmp": "lte",
-            "effort_value": "",
-            "diet": "",
+            "rating_min": "",
+            "cook_time_min": "",
+            "cook_time_max": "",
+            "effort_min": "",
+            "effort_max": "",
             "sort": "cook_time",
             "direction": "asc",
         },

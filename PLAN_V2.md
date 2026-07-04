@@ -756,3 +756,60 @@ the parsed values are reassigned to the same names with the same `Optional[int]`
   correct ordering against the fix. `pytest -q` green (123 passed).
 - Manual check on an isolated dev server: the same query string that crashed in the owner's
   browser now returns 200.
+
+## M25 — Rating/cook-time/effort filter controls redesigned; diet goes multi-select
+
+Follow-up refinements to M24's filter dropdowns, aimed at making each control fit its data better:
+rating becomes a star-picker for a "minimum rating" (dropping the at-least/at-most choice — a
+minimum is the only comparison that makes sense for "pick your rating floor"), cook time and
+effort become min/max range sliders (with a plain number input as an alternative to dragging), and
+diet becomes multi-select instead of one-at-a-time.
+
+**What changed:**
+- `app/routers/recipes.py`: `rating_cmp`/`rating_value` → single `rating_min`. `cook_time_cmp`/
+  `cook_time_value` → `cook_time_min`/`cook_time_max`. `effort_cmp`/`effort_value` →
+  `effort_min`/`effort_max`. All five go through the existing `_parse_optional_int()` (same
+  empty-string defense as the bug fixed moments ago). `diet` changed from a single `str` to
+  `Annotated[list[str], Query()]` collecting every checked checkbox — matching recipes if *any* of
+  the selected diets apply (checked via the same Python-side post-filter as before, since `diets`
+  is a JSON column). `CMP_OPS`/`operator` import removed entirely, no longer needed.
+- **Real bug caught before it shipped**: a bare `diet: list[str] = []` (no `Query()` wrapper)
+  silently returned `[]` regardless of how many `?diet=` params were on the URL — this FastAPI
+  version needs the parameter explicitly annotated with `Query()` to treat repeated query keys as
+  a list; without it, every multi-diet test failed with the *wrong* recipes matching (nothing
+  filtered at all) rather than a clean error, which is a more dangerous failure mode than a crash.
+  Caught by running the test suite, not assumed correct.
+- `recipes_list.html`:
+  - **Rating**: the `.star-rating`/`.star` widget already used in the recipe form, reused as-is
+    inside the popover — same CSS, same click-to-select/click-again-to-clear JS. Its value lives
+    in a hidden `rating_min` input rather than being read via `serializeForm()` (this page is a
+    plain GET form, not the JS-driven recipe editor).
+  - **Cook time**: two `<input type="range">` (Min/Max) each paired with a visible
+    `<input type="number">` of the same name — dragging the slider fills the number field,
+    editing the number field moves the slider, and *only the number field* is ever part of the
+    form's data (the range input has no `name`, so it can never trigger the empty-string bug).
+  - **Effort**: same min/max slider pair, but since 1–5 reads better as Low…High than as raw
+    numbers, each slider updates a `.range-value-label` span instead of a visible number, with the
+    actual submitted value living in a paired hidden input.
+  - **Diet**: five checkboxes (`name="diet"` on all of them — the HTML/HTTP-standard way multiple
+    same-named checked checkboxes become repeated query params) instead of a single `<select>`.
+- `app.js`: `setStarRating()` now also writes to a hidden input inside its container if one
+  exists (harmless no-op for the recipe form's own rating widgets, which don't have one) — this is
+  what lets the filter's star picker plug into the existing widget without a parallel
+  implementation. New range-slider sync (bidirectional for cook time's number-linked sliders,
+  one-way + label text for effort's hidden-linked sliders) and extended `.filter-clear-btn` to
+  also support `data-clear-checkboxes` (unchecks every checkbox with that name before resubmitting)
+  alongside the existing `data-clear` (blank named field(s)).
+- New CSS: `accent-color: var(--md-primary)` on range inputs (one line, native browser slider
+  theming, no custom track/thumb redraw needed), `.range-value-label`, `.filter-checkbox-label`.
+
+**Verify**
+- `pytest -q` green (124 passed) — updated the M23-era comparison tests to the new field names
+  (`rating_min`, `cook_time_min`/`max`, `effort_max`) and added a multi-diet "any match" test and a
+  cook-time-range test (min *and* max together, then max-only).
+- Manual check on an isolated dev server: confirmed the star widget renders the correct number of
+  filled stars for an applied `rating_min`; confirmed all four filter buttons show a live summary
+  when active ("Rating: ≥4★", "Cook time: 10–30m", "Effort: Low–Medium-Low",
+  "Diet: Vegan, Gluten-Free"); confirmed each filter in isolation and all four combined correctly
+  isolate the one matching recipe; re-confirmed the empty-field-tolerance fix still holds under
+  the new field names.

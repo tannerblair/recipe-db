@@ -1,9 +1,8 @@
 import json
-import operator
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, func
@@ -108,8 +107,6 @@ def _parse_optional_int(value: str | None) -> int | None:
         return None
 
 
-CMP_OPS = {"gte": operator.ge, "lte": operator.le}
-
 RECIPE_SORT_OPTIONS = [
     ("title", "Title"),
     ("rating", "Rating"),
@@ -180,22 +177,24 @@ def list_recipes(
     q: str | None = None,
     ingredient: str | None = None,
     tag: str | None = None,
-    diet: str | None = None,
+    diet: Annotated[list[str], Query()] = [],
     cookbook: str | None = None,
-    rating_cmp: str = "gte",
-    rating_value: str | None = None,
-    cook_time_cmp: str = "lte",
-    cook_time_value: str | None = None,
-    effort_cmp: str = "lte",
-    effort_value: str | None = None,
+    rating_min: str | None = None,
+    cook_time_min: str | None = None,
+    cook_time_max: str | None = None,
+    effort_min: str | None = None,
+    effort_max: str | None = None,
     sort: str = "title",
     direction: str | None = None,
     session: Session = Depends(get_session),
 ):
     cookbook = _parse_optional_int(cookbook)
-    rating_value = _parse_optional_int(rating_value)
-    cook_time_value = _parse_optional_int(cook_time_value)
-    effort_value = _parse_optional_int(effort_value)
+    rating_min = _parse_optional_int(rating_min)
+    cook_time_min = _parse_optional_int(cook_time_min)
+    cook_time_max = _parse_optional_int(cook_time_max)
+    effort_min = _parse_optional_int(effort_min)
+    effort_max = _parse_optional_int(effort_max)
+    selected_diets = [d for d in diet if d in DIET_SLUGS]
 
     if sort not in RECIPE_SORT_VALUES:
         sort = "title"
@@ -218,16 +217,22 @@ def list_recipes(
             .join(Tag, Tag.id == RecipeTag.tag_id)
             .where(func.lower(Tag.name) == tag.lower())
         )
-    if rating_value is not None and rating_cmp in CMP_OPS:
-        query = query.where(CMP_OPS[rating_cmp](Recipe.overall_rating, rating_value))
-    if cook_time_value is not None and cook_time_cmp in CMP_OPS:
-        query = query.where(CMP_OPS[cook_time_cmp](Recipe.cook_time_minutes, cook_time_value))
-    if effort_value is not None and effort_cmp in CMP_OPS:
-        query = query.where(CMP_OPS[effort_cmp](Recipe.effort_rating, effort_value))
+    if rating_min is not None:
+        query = query.where(Recipe.overall_rating >= rating_min)
+    if cook_time_min is not None:
+        query = query.where(Recipe.cook_time_minutes >= cook_time_min)
+    if cook_time_max is not None:
+        query = query.where(Recipe.cook_time_minutes <= cook_time_max)
+    if effort_min is not None:
+        query = query.where(Recipe.effort_rating >= effort_min)
+    if effort_max is not None:
+        query = query.where(Recipe.effort_rating <= effort_max)
     query = _apply_recipe_sort(query.distinct(), sort, direction)
     recipes = session.exec(query).all()
-    if diet in DIET_SLUGS:
-        recipes = [r for r in recipes if any(d.get("diet") == diet for d in r.diets)]
+    if selected_diets:
+        recipes = [
+            r for r in recipes if any(d.get("diet") in selected_diets for d in r.diets)
+        ]
 
     all_tags = session.exec(select(Tag).order_by(Tag.name)).all()
 
@@ -238,24 +243,25 @@ def list_recipes(
         base_params.append(("ingredient", ingredient))
     if cookbook is not None:
         base_params.append(("cookbook", cookbook))
-    if rating_value is not None:
-        base_params.append(("rating_cmp", rating_cmp))
-        base_params.append(("rating_value", rating_value))
-    if cook_time_value is not None:
-        base_params.append(("cook_time_cmp", cook_time_cmp))
-        base_params.append(("cook_time_value", cook_time_value))
-    if effort_value is not None:
-        base_params.append(("effort_cmp", effort_cmp))
-        base_params.append(("effort_value", effort_value))
-    if diet:
-        base_params.append(("diet", diet))
+    if rating_min is not None:
+        base_params.append(("rating_min", rating_min))
+    if cook_time_min is not None:
+        base_params.append(("cook_time_min", cook_time_min))
+    if cook_time_max is not None:
+        base_params.append(("cook_time_max", cook_time_max))
+    if effort_min is not None:
+        base_params.append(("effort_min", effort_min))
+    if effort_max is not None:
+        base_params.append(("effort_max", effort_max))
+    for d in selected_diets:
+        base_params.append(("diet", d))
     if sort != "title":
         base_params.append(("sort", sort))
     if direction != default_direction:
         base_params.append(("direction", direction))
-    # tag is the only remaining chip-link filter (Rating/Cook time/Effort/Diet/Sort are all
-    # native fields inside the one form now) -- this preserves every other active filter
-    # when building/clearing a tag chip's href.
+    # tag is the only remaining chip-link filter (everything else lives inside the one
+    # form now) -- this preserves every other active filter when building/clearing a tag
+    # chip's href.
     query_without_tag = urlencode(base_params)
 
     return request.app.state.templates.TemplateResponse(
@@ -269,15 +275,14 @@ def list_recipes(
             "q": q or "",
             "ingredient": ingredient or "",
             "tag": tag or "",
-            "diet": diet or "",
+            "diet": selected_diets,
             "sort": sort,
             "direction": direction,
-            "rating_cmp": rating_cmp,
-            "rating_value": rating_value,
-            "cook_time_cmp": cook_time_cmp,
-            "cook_time_value": cook_time_value,
-            "effort_cmp": effort_cmp,
-            "effort_value": effort_value,
+            "rating_min": rating_min,
+            "cook_time_min": cook_time_min,
+            "cook_time_max": cook_time_max,
+            "effort_min": effort_min,
+            "effort_max": effort_max,
             "query_without_tag": query_without_tag,
         },
     )

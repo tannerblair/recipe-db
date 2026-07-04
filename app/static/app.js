@@ -214,6 +214,10 @@ function setStarRating(container, value) {
   container.querySelectorAll(".star").forEach((star) => {
     star.classList.toggle("filled", value != null && parseInt(star.dataset.star, 10) <= value);
   });
+  // Some star-rating widgets (e.g. the recipes-list minimum-rating filter) carry their
+  // value in a plain hidden form field rather than being read out via serializeForm().
+  const hiddenInput = container.querySelector('input[type="hidden"]');
+  if (hiddenInput) hiddenInput.value = value == null ? "" : String(value);
 }
 
 function wireSegmentedControl(containerId) {
@@ -237,6 +241,7 @@ function setSegmentedControl(container, value) {
 
 wireStarRating("f-overall-rating");
 wireStarRating("f-taste-rating");
+wireStarRating("filter-rating-stars");
 wireSegmentedControl("f-effort-rating");
 
 function setDietChipState(chip, state) {
@@ -631,9 +636,14 @@ document.addEventListener("click", () => {
 document.querySelectorAll(".filter-clear-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const form = btn.closest("form");
-    btn.dataset.clear.split(",").forEach((name) => {
+    (btn.dataset.clear || "").split(",").filter(Boolean).forEach((name) => {
       const field = form.elements.namedItem(name);
       if (field) field.value = "";
+    });
+    (btn.dataset.clearCheckboxes || "").split(",").filter(Boolean).forEach((name) => {
+      form.querySelectorAll(`input[type="checkbox"][name="${name}"]`).forEach((cb) => {
+        cb.checked = false;
+      });
     });
     // requestSubmit() (not submit()) so the form's onsubmit/prepareSearchForm still
     // runs and syncs the hidden q/ingredient fields before navigating.
@@ -643,6 +653,29 @@ document.querySelectorAll(".filter-clear-btn").forEach((btn) => {
 
 document.querySelectorAll(".auto-submit").forEach((el) => {
   el.addEventListener("change", () => el.form.requestSubmit());
+});
+
+const EFFORT_RANGE_LABELS = { 1: "Low", 2: "Medium-Low", 3: "Medium", 4: "Medium-High", 5: "High" };
+
+document.querySelectorAll(".range-slider").forEach((slider) => {
+  const targetName = slider.dataset.target;
+  const form = slider.closest("form");
+  const linkedField = form?.elements.namedItem(targetName);
+  const label = slider
+    .closest(".filter-dropdown-menu")
+    ?.querySelector(`.range-value-label[data-label-for="${targetName}"]`);
+  slider.addEventListener("input", () => {
+    if (linkedField) linkedField.value = slider.value;
+    if (label) label.textContent = EFFORT_RANGE_LABELS[slider.value] || slider.value;
+  });
+});
+
+document.querySelectorAll(".range-linked-input").forEach((input) => {
+  const form = input.closest("form");
+  const slider = form?.querySelector(`.range-slider[data-target="${input.name}"]`);
+  input.addEventListener("input", () => {
+    if (slider && input.value !== "") slider.value = input.value;
+  });
 });
 
 const UNIT_ALIASES = {
