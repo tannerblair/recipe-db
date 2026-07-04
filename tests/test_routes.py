@@ -567,6 +567,31 @@ def test_recipes_list_sort_by_cook_time(client):
     assert order == sorted(order)
 
 
+def test_recipes_list_tolerates_empty_filter_fields_from_form_submission(client):
+    # Reproduces a real bug: the filter dropdowns and sort/direction selects all live in
+    # one <form>, so submitting it (e.g. via the auto-submitting sort selects) sends every
+    # field, including untouched ones as empty strings rather than omitting them.
+    _create_recipe(client, title="Fast Recipe", cook_time_minutes=10)
+    _create_recipe(client, title="Slow Recipe", cook_time_minutes=90)
+
+    resp = client.get(
+        "/recipes",
+        params={
+            "rating_cmp": "gte",
+            "rating_value": "",
+            "cook_time_cmp": "lte",
+            "cook_time_value": "",
+            "effort_cmp": "lte",
+            "effort_value": "",
+            "diet": "",
+            "sort": "cook_time",
+            "direction": "asc",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.text.index("Fast Recipe") < resp.text.index("Slow Recipe")
+
+
 def test_recipes_list_sort_combined_with_tag_filter_and_join(client):
     _create_recipe(client, title="Tagged Slow", tags=["dinner"], cook_time_minutes=90)
     _create_recipe(client, title="Tagged Fast", tags=["dinner"], cook_time_minutes=5)

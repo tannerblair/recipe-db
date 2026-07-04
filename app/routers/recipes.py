@@ -95,6 +95,19 @@ def _next_manual_position(session: Session, cookbook_id: int | None) -> int:
     return (current_max or 0) + 1
 
 
+def _parse_optional_int(value: str | None) -> int | None:
+    # Query params come from a shared <form> where every field submits, including ones
+    # the user never touched -- FastAPI's int | None only defaults to None when the param
+    # is *absent*, not when it's present-but-empty ("rating_value=" from an untouched
+    # number input), so that has to be handled by hand here.
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 CMP_OPS = {"gte": operator.ge, "lte": operator.le}
 
 RECIPE_SORT_OPTIONS = [
@@ -168,17 +181,22 @@ def list_recipes(
     ingredient: str | None = None,
     tag: str | None = None,
     diet: str | None = None,
-    cookbook: int | None = None,
+    cookbook: str | None = None,
     rating_cmp: str = "gte",
-    rating_value: int | None = None,
+    rating_value: str | None = None,
     cook_time_cmp: str = "lte",
-    cook_time_value: int | None = None,
+    cook_time_value: str | None = None,
     effort_cmp: str = "lte",
-    effort_value: int | None = None,
+    effort_value: str | None = None,
     sort: str = "title",
     direction: str | None = None,
     session: Session = Depends(get_session),
 ):
+    cookbook = _parse_optional_int(cookbook)
+    rating_value = _parse_optional_int(rating_value)
+    cook_time_value = _parse_optional_int(cook_time_value)
+    effort_value = _parse_optional_int(effort_value)
+
     if sort not in RECIPE_SORT_VALUES:
         sort = "title"
     default_direction = DEFAULT_SORT_DIRECTION.get(sort, "asc")

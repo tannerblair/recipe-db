@@ -730,3 +730,29 @@ via clarifying questions before building:
   `no_screenshot_automation` memory) — reasoned through carefully (including the `submit()` vs
   `requestSubmit()` fix) but worth a real click-through on a phone/desktop before considering this
   fully done.
+
+### Bug found in real use — empty filter fields crashed the sort dropdown
+
+The gap flagged above ("worth a real click-through... before considering this fully done") turned
+up a real bug on the first try: changing "Sort by" to Cook time returned a raw 422 —
+`int_parsing` errors on `rating_value`/`cook_time_value`/`effort_value`. Root cause: all the
+filter/sort/direction controls live in one `<form>` now (M24), so *every* field submits on any
+trigger — including the number/select inputs the owner never touched, which submit as literal
+empty strings (`rating_value=`). FastAPI's `int | None = None` only substitutes `None` when a
+query param is *absent*; an empty string fails Pydantic's int coercion outright, 422ing the whole
+request. This is exactly the class of bug curl-based manual testing doesn't catch — every manual
+check up to this point passed specific params directly, never simulated a real "submit the whole
+form with untouched fields" round trip.
+
+**Fix:** `rating_value`/`cook_time_value`/`effort_value`/`cookbook` in `list_recipes` now accept
+`str | None` and go through a new `_parse_optional_int()` (treats `None` and `""` as `None`,
+otherwise `int()`s it) before any filtering logic runs. Everything downstream is untouched since
+the parsed values are reassigned to the same names with the same `Optional[int]` shape.
+
+**Verify**
+- New regression test `test_recipes_list_tolerates_empty_filter_fields_from_form_submission`
+  sends exactly the query string a real "change Sort by" submission produces (every field present,
+  three of them empty strings) — confirmed it 422s against the pre-fix code and returns 200 with
+  correct ordering against the fix. `pytest -q` green (123 passed).
+- Manual check on an isolated dev server: the same query string that crashed in the owner's
+  browser now returns 200.
