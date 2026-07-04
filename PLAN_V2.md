@@ -813,3 +813,59 @@ diet becomes multi-select instead of one-at-a-time.
   "Diet: Vegan, Gluten-Free"); confirmed each filter in isolation and all four combined correctly
   isolate the one matching recipe; re-confirmed the empty-field-tolerance fix still holds under
   the new field names.
+
+## M26 — Diet is the only dropdown left; ranges become one double-ended slider
+
+Owner feedback after trying M25 live: the popover pattern only really earns its keep for Diet
+(genuinely has several independent checkbox choices to hide away); Rating/Cook time/Effort are
+better off placed directly on the page since there's nothing to hide. Also asked for the range
+filters (cook time, effort) to become one slider with two ends — like a flight-search departure-
+time filter, two circular handles on a single track — rather than two separate sliders. And the
+Sort controls needed their own row so they stop visually "jumping" depending on how wide the
+filters row happens to wrap.
+
+**What changed:**
+- Rating (star picker) and the two range filters lost their `.filter-dropdown`/
+  `.filter-dropdown-menu` wrapper entirely — now plain `.filter-field` blocks sitting directly in
+  the filter bar, always visible, no click-to-reveal. Only Diet keeps the dropdown-button-plus-
+  popover treatment from M24/M25 (still the one filter where hiding several checkboxes behind a
+  button earns its keep).
+- New **double-ended slider** (`.dual-range`): two overlapping native `<input type="range">`
+  (min/max) sharing one visual track, built with the standard technique for this without a
+  library — both inputs are absolutely positioned on top of each other with a transparent body
+  (`pointer-events: none`), and only their `::-webkit-slider-thumb`/`::-moz-range-thumb` re-enable
+  `pointer-events: auto`, so each circular handle is independently draggable even though the two
+  `<input>` elements fully overlap. A `.dual-range-fill` div's `left`/`right` are set by JS on
+  every `input` event to draw the connecting bar between the two handles, and text labels above
+  the track (`10 min` / `240+ min`, or `Low` / `Medium-High` for effort) update live — closely
+  matching the referenced flight-filter screenshot. Replaces the two-separate-sliders-plus-number-
+  inputs version from M25.
+  - Dragging min past max (or vice versa) clamps rather than lets the handles cross.
+  - Whichever handle is past the midpoint gets a higher z-index, so it stays grabbable once the
+    two handles are close together or overlapping — a known rough edge of the overlapping-range-
+    inputs technique, mitigated but not perfectly solved.
+  - The "leave it alone = no filter" convention from M25 carries over: at the slider's full
+    default extent the hidden `_min`/`_max` fields are blank, only narrowing the range populates
+    them — no separate "is this filter on" toggle needed.
+  - Direct numeric entry (explicitly requested earlier) is dropped in favor of matching the
+    reference image exactly — the live-updating label above the track is the readout, and dragging
+    the handle is the only input method now. Easy to add back if the owner wants typed entry
+    restored.
+- Sort-by/Direction moved out of `.filter-bar` into a sibling `.sort-controls` div inside the same
+  `<form>`, both given `flex-basis: 100%` — each is unconditionally its own full-width row inside
+  the wrapping flex layout, so Sort's position never shifts based on how many filter fields wrap
+  onto how many lines.
+
+**Verify**
+- `pytest -q` green (124 passed, unchanged from M25 — this was a pure front-end layout/interaction
+  change, no route behavior touched).
+- Manual check on an isolated dev server: confirmed only Diet still renders as a
+  `.filter-dropdown`; confirmed Rating/Cook-time/Effort render as plain always-visible
+  `.filter-field` blocks; confirmed both dual-range sliders render with the correct
+  `data-min-name`/`data-max-name` wiring and initial track values; re-ran the existing
+  rating/cook-time-range/effort-range/diet filter checks against the unchanged backend to confirm
+  nothing regressed.
+- Not verified by me: actual two-finger/mouse drag interaction on the double-ended slider
+  (crossing prevention, z-index handle-swap, fill-bar positioning) — no browser automation
+  available here (see `no_screenshot_automation` memory). Traced the logic carefully but this is
+  exactly the kind of interaction that should be tried live on a phone before calling it done.

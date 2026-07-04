@@ -477,8 +477,20 @@ select:focus {
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+.filter-field {
+  min-width: 160px;
+}
+
+.filter-field-label {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+  margin-bottom: 0.35rem;
 }
 
 .filter-dropdown {
@@ -515,25 +527,6 @@ select:focus {
   padding: 0.85rem;
 }
 
-.filter-dropdown-menu label {
-  margin-bottom: 0.6rem;
-}
-
-.filter-dropdown-menu input[type="range"] {
-  width: 100%;
-  margin: 0 0 0.75rem;
-  accent-color: var(--md-primary);
-}
-
-.filter-dropdown-menu input[type="number"] {
-  margin-top: 0.35rem;
-}
-
-.range-value-label {
-  font-weight: 400;
-  color: var(--md-on-surface);
-}
-
 .filter-checkbox-label {
   display: flex;
   align-items: center;
@@ -554,11 +547,98 @@ select:focus {
   margin-top: 0.25rem;
 }
 
+/* Double-ended range slider: two overlapping native range inputs (only their thumbs
+   are interactive) sitting over a shared track, with a fill bar computed by JS between
+   the two current values. */
+.dual-range {
+  width: 100%;
+  max-width: 220px;
+}
+
+.dual-range-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--md-on-surface-variant);
+  margin-bottom: 0.4rem;
+}
+
+.dual-range-track {
+  position: relative;
+  height: 24px;
+}
+
+.dual-range-track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--md-outline-variant);
+}
+
+.dual-range-fill {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--md-primary);
+}
+
+.dual-range-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.dual-range-input::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+  background: transparent;
+}
+
+.dual-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface);
+  border: 2px solid var(--md-primary);
+  cursor: pointer;
+}
+
+.dual-range-input::-moz-range-track {
+  background: transparent;
+  border: none;
+}
+
+.dual-range-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface);
+  border: 2px solid var(--md-primary);
+  cursor: pointer;
+}
+
 .sort-controls {
+  flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-left: auto;
+  margin-top: 0.75rem;
 }
 
 .sort-controls select {

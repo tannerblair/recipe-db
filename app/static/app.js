@@ -657,25 +657,62 @@ document.querySelectorAll(".auto-submit").forEach((el) => {
 
 const EFFORT_RANGE_LABELS = { 1: "Low", 2: "Medium-Low", 3: "Medium", 4: "Medium-High", 5: "High" };
 
-document.querySelectorAll(".range-slider").forEach((slider) => {
-  const targetName = slider.dataset.target;
-  const form = slider.closest("form");
-  const linkedField = form?.elements.namedItem(targetName);
-  const label = slider
-    .closest(".filter-dropdown-menu")
-    ?.querySelector(`.range-value-label[data-label-for="${targetName}"]`);
-  slider.addEventListener("input", () => {
-    if (linkedField) linkedField.value = slider.value;
-    if (label) label.textContent = EFFORT_RANGE_LABELS[slider.value] || slider.value;
-  });
-});
+// Double-ended range slider: two overlapping <input type=range> (min/max) whose thumbs
+// are independently draggable via CSS (see .dual-range-input). At the full default range
+// (min at its floor, max at its ceiling) the underlying hidden fields are left blank --
+// same "empty means no filter" convention used everywhere else on this page -- so leaving
+// a slider untouched doesn't filter anything.
+document.querySelectorAll(".dual-range").forEach((container) => {
+  const format = container.dataset.format;
+  const minInput = container.querySelector(".dual-range-min");
+  const maxInput = container.querySelector(".dual-range-max");
+  const fill = container.querySelector(".dual-range-fill");
+  const minLabel = container.querySelector(".dual-range-label-min");
+  const maxLabel = container.querySelector(".dual-range-label-max");
+  const form = container.closest("form");
+  const hiddenMin = form?.elements.namedItem(container.dataset.minName);
+  const hiddenMax = form?.elements.namedItem(container.dataset.maxName);
+  const trackMin = parseInt(minInput.min, 10);
+  const trackMax = parseInt(minInput.max, 10);
 
-document.querySelectorAll(".range-linked-input").forEach((input) => {
-  const form = input.closest("form");
-  const slider = form?.querySelector(`.range-slider[data-target="${input.name}"]`);
-  input.addEventListener("input", () => {
-    if (slider && input.value !== "") slider.value = input.value;
+  function formatValue(value) {
+    if (format === "effort") return EFFORT_RANGE_LABELS[value] || value;
+    return value == trackMax ? `${value}+ min` : `${value} min`;
+  }
+
+  function render() {
+    const minVal = parseInt(minInput.value, 10);
+    const maxVal = parseInt(maxInput.value, 10);
+    const span = trackMax - trackMin;
+    const minPct = ((minVal - trackMin) / span) * 100;
+    const maxPct = ((maxVal - trackMin) / span) * 100;
+    fill.style.left = `${minPct}%`;
+    fill.style.right = `${100 - maxPct}%`;
+    if (hiddenMin) hiddenMin.value = minVal <= trackMin ? "" : String(minVal);
+    if (hiddenMax) hiddenMax.value = maxVal >= trackMax ? "" : String(maxVal);
+    if (minLabel) minLabel.textContent = formatValue(minVal);
+    if (maxLabel) maxLabel.textContent = formatValue(maxVal);
+    // Keep whichever thumb is past the midpoint on top, so it stays grabbable once the
+    // two thumbs are close together or overlapping.
+    const nearMax = (minVal - trackMin) / span > 0.5;
+    minInput.style.zIndex = nearMax ? 2 : 1;
+    maxInput.style.zIndex = nearMax ? 1 : 2;
+  }
+
+  minInput.addEventListener("input", () => {
+    if (parseInt(minInput.value, 10) > parseInt(maxInput.value, 10)) {
+      minInput.value = maxInput.value;
+    }
+    render();
   });
+  maxInput.addEventListener("input", () => {
+    if (parseInt(maxInput.value, 10) < parseInt(minInput.value, 10)) {
+      maxInput.value = minInput.value;
+    }
+    render();
+  });
+
+  render();
 });
 
 const UNIT_ALIASES = {
