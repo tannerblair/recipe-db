@@ -325,6 +325,16 @@ def update_recipe(
     return {"id": recipe.id}
 
 
+@router.post("/api/photos/upload")
+async def upload_photo(photo: UploadFile = File(...)):
+    data = await photo.read()
+    try:
+        path = images.save_upload(data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"path": path}
+
+
 @router.post("/api/photos/crop")
 def crop_photo(payload: CropRequest, session: Session = Depends(get_session)):
     try:

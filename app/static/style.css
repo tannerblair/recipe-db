@@ -734,6 +734,27 @@ select:focus {
   gap: 0.3rem;
 }
 
+.source-thumb-img-wrapper {
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+
+.thumb-remove-btn {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--md-shape-full);
+  border: none;
+  background: var(--md-error);
+  color: var(--md-on-error);
+  font-size: 0.7rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .thumb-select-btn {
   font-size: 0.7rem;
   padding: 0.3rem 0.6rem;

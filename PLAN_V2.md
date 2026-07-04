@@ -230,3 +230,36 @@ the payoff.
 - Visual judgment (does it actually look clean/cohesive, mobile and desktop, light and dark) is
   the owner's to make — this environment has no working screenshot/browser-automation path (see
   memory), so this wasn't confirmed visually before handing off.
+
+## M16 — Add additional photos to an existing recipe
+
+Not in the original plan — added after M15 shipped, once the owner wanted one more feature: a way
+to attach more source photos to a recipe after initial scan/entry (e.g. a photo taken later, or a
+missed page).
+
+**What changed:**
+- New `POST /api/photos/upload` endpoint (`app/routers/recipes.py`) — accepts a single
+  multipart file, saves it via the existing `images.save_upload()` (same path/UUID convention as
+  scan uploads), returns `{"path": "photos/<uuid>.jpg"}`. No DB write; the caller is responsible
+  for attaching the path to a recipe's `source_photos` list via the existing create/update
+  endpoints.
+- `_recipe_form_fields.html` gained a `Photos` file input (`#add-photo-input`, `multiple`,
+  `capture="environment"` so it opens the camera directly on the iPhone) plus an
+  "Uploading…" status hint, shared across manual entry, scan review, and edit — all three flows
+  get this for free since they all render the same partial.
+- `app.js`: extracted `getSourcePhotos()`/`setSourcePhotos()` helpers around the existing
+  `#f-source-photos` hidden field (previously read/written ad hoc). `renderThumbnails()` now
+  renders a small "✕" remove button on each thumbnail (removes just that path from
+  `source_photos` client-side — the file itself is left on disk, consistent with the app's
+  existing "never delete photos, only references" pattern used elsewhere). A new `change`
+  listener on `#add-photo-input` uploads each selected file to `/api/photos/upload` in turn,
+  appends the returned path to `source_photos`, and re-renders; the existing "Set as thumbnail"
+  flow works unchanged against newly-added photos.
+- No model/migration changes — `source_photos` was already a JSON list column.
+
+**Verify**
+- `node --check app/static/app.js` clean.
+- `pytest -q` still green (106 passed).
+- Manual round-trip on an isolated dev server: uploaded a photo via `/api/photos/upload`,
+  attached it to a recipe's `source_photos` via `PUT /api/recipes/{id}`, confirmed the edit
+  page's `initial_json` reflects the new path and the photo is servable at `/photos/<uuid>.jpg`.

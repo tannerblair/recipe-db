@@ -83,6 +83,15 @@ function addStepRow(text) {
   list.appendChild(li);
 }
 
+function getSourcePhotos() {
+  return JSON.parse(document.getElementById("f-source-photos").value || "[]");
+}
+
+function setSourcePhotos(paths) {
+  document.getElementById("f-source-photos").value = JSON.stringify(paths);
+  renderThumbnails(paths);
+}
+
 function renderThumbnails(paths) {
   const container = document.getElementById("source-photos-thumbs");
   if (!container) return;
@@ -93,6 +102,15 @@ function renderThumbnails(paths) {
     const wrapper = document.createElement("div");
     wrapper.className = "source-thumb-wrapper";
 
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "thumb-remove-btn";
+    removeBtn.textContent = "✕";
+    removeBtn.setAttribute("aria-label", "Remove photo");
+    removeBtn.addEventListener("click", () => {
+      setSourcePhotos(getSourcePhotos().filter((p) => p !== path));
+    });
+
     const link = document.createElement("a");
     link.href = url;
     link.target = "_blank";
@@ -100,7 +118,12 @@ function renderThumbnails(paths) {
     img.src = url;
     img.className = "source-thumb";
     link.appendChild(img);
-    wrapper.appendChild(link);
+
+    const imgWrapper = document.createElement("div");
+    imgWrapper.className = "source-thumb-img-wrapper";
+    imgWrapper.appendChild(link);
+    imgWrapper.appendChild(removeBtn);
+    wrapper.appendChild(imgWrapper);
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -119,6 +142,31 @@ function renderThumbnails(paths) {
     container.appendChild(wrapper);
   });
 }
+
+document.getElementById("add-photo-input")?.addEventListener("change", async (event) => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = "";
+  if (files.length === 0) return;
+
+  const status = document.getElementById("photo-upload-status");
+  status?.classList.remove("hidden");
+
+  try {
+    for (const file of files) {
+      const formData = new FormData();
+      formData.append("photo", file);
+      const resp = await fetch("/api/photos/upload", { method: "POST", body: formData });
+      const data = await resp.json();
+      if (!resp.ok) {
+        alert(data.detail || "Could not upload that photo.");
+        continue;
+      }
+      setSourcePhotos([...getSourcePhotos(), data.path]);
+    }
+  } finally {
+    status?.classList.add("hidden");
+  }
+});
 
 function renderThumbnailPreview() {
   const wrapper = document.getElementById("thumbnail-preview-wrapper");
