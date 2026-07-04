@@ -1,0 +1,219 @@
+# Recipe DB — v2 Feature Plan
+
+`SPEC.md`/`PLAN.md` describe v1 (M0–M7, shipped). This document plans a second phase of
+owner-requested features that go beyond v1's scope — including one explicit reversal of a v1
+non-goal (image crop/rotate, see M10). Same house style as `PLAN.md`: milestones with Tasks and
+Verify, one milestone per session, `pytest -q` green before moving on.
+
+## Decisions already made (resolved via clarifying questions, do not re-litigate)
+
+- **Cooking Mode** does *not* associate ingredients/tools with individual steps. No per-step
+  tagging, no "tools" concept. It's a one-step-at-a-time swipeable view with a toggle to show/hide
+  the full ingredient list without losing your place. Much simpler than the original ask implied.
+- **Local image processing** means real OCR + heuristic field-splitting (attempts to fill the
+  same structured fields Claude does), not just a raw-text dump. Expect meaningfully lower
+  accuracy than the Claude path on messy cookbook layouts — this is flagged as a real risk in M13,
+  not a promise of parity.
+- **Ratings**: overall and taste are 1–5 stars. Effort is a 5-point *named* ordinal scale —
+  Low / Medium-Low / Medium / Medium-High / High — not stars (effort isn't a "more is better"
+  metric, so a labeled control reads better than a star count).
+- Recipes also get a **cook time** field.
+- **Import** always merges (matches cookbooks/tags by name, skips exact-duplicate recipes,
+  remaps IDs) — never a destructive replace. Two servers' exports can be combined freely.
+- **Local-OCR engine is confirmed**: `pytesseract` (wraps the system `tesseract` binary). This
+  is the first dependency in the project added outside the original M0 list — noted, not
+  re-litigated, since it's now explicitly approved.
+
+## Assumptions I'm making (flag if wrong, otherwise treated as settled)
+
+- Ratings are stored as three plain nullable columns on `Recipe` (`overall_rating`,
+  `taste_rating` as `int|None` 1–5; `effort_rating` also stored as `int|None` 1–5 internally for
+  consistent sorting, just *displayed* via the 5 named labels instead of stars), not a separate
+  table — fine for a single-user app with 1:1 cardinality.
+- Cook time is stored as `cook_time_minutes: int | None` — a single integer, not a free-text
+  field — so it can be displayed formatted (e.g. "40 min", "1h 15m") and, later, sorted/filtered
+  on if ever wanted. The cookbook page scanned back in M3 literally printed "COOK TIME: 40
+  MINUTES," so this is also worth extracting during scan, not just manual entry (see M9 tasks).
+- Export excludes `ShoppingListItem` (it's ephemeral/server-local, not "recipe data").
+- Crop/rotate: the client defines a crop rectangle + rotation angle over the *original* saved
+  photo; a server endpoint executes the actual crop/rotate via Pillow (keeps all real image
+  processing in one place, matching the existing `images.py` pattern, rather than shipping
+  cropped/re-encoded bytes from the browser).
+- List/thumbnail view preference and dark/light/system preference are both client-side only
+  (`localStorage`), no new DB fields, no server round-trip — reasonable for a single-user app.
+
+## Milestone order and why
+
+Simple/independent features first (de-risk, build momentum), thumbnail infra before the view
+toggle that depends on it, the two biggest/riskiest efforts (local OCR, export/import) last —
+export/import specifically goes last so its format only has to be defined once, after every
+other schema change in this phase has landed.
+
+| # | Feature | Depends on |
+|---|---|---|
+| M8 | Dark/Light/System mode | — |
+| M9 | Recipe ratings + cook time | — |
+| M10 | Image crop/rotate + recipe thumbnail | — |
+| M11 | List/thumbnail view toggle | M10 |
+| M12 | Cooking Mode | — |
+| M13 | Local (OCR) vs AI processing toggle | — |
+| M14 | Export/Import | all of the above (schema must be final) |
+
+---
+
+## M8 — Dark / Light / System mode
+
+**Tasks**
+1. Convert `style.css`'s hard-coded colors to CSS custom properties in `:root` (`--bg`, `--fg`,
+   `--card-bg`, `--border`, `--btn-primary-bg`, etc.).
+2. Add a `prefers-color-scheme: dark` media query overriding those variables, plus a
+   `:root[data-theme="dark"]` / `:root[data-theme="light"]` override that wins regardless of
+   system preference (system default when no override is stored).
+3. A toggle (Light → Dark → System) somewhere in the top bar, persisted to `localStorage`
+   (`theme-preference`), applied via a small inline `<script>` in `<head>` (before CSS paints, to
+   avoid a flash of the wrong theme) plus a live update on toggle.
+4. Spot-check contrast in dark mode for buttons, tag chips, the shopping-list modal, and the
+   toast — these were only ever designed against a light background.
+
+**Verify**
+- Manual on phone: cycle Light/Dark/System, confirm no flash-of-wrong-theme on reload, confirm
+  System mode tracks the OS setting.
+- `pytest -q` still green (no backend changes).
+
+## M9 — Recipe ratings + cook time
+
+**Tasks**
+1. `models.py`: add `overall_rating`, `taste_rating` (`int | None`, 1–5), `effort_rating`
+   (`int | None`, 1–5, but see UI note below), and `cook_time_minutes` (`int | None`) to `Recipe`.
+2. `_recipe_form_fields.html` + `app.js`: tap-to-rate star widgets for overall/taste; a 5-option
+   labeled segmented control for effort (Low / Medium-Low / Medium / Medium-High / High) instead
+   of stars; a plain numeric minutes input for cook time.
+3. `recipe_detail.html`: display overall/taste as filled/outline stars, effort as its text label,
+   and cook time formatted (`"40 min"` under an hour, `"1h 15m"` at or above).
+4. `schemas.py`/`claude.py`: add `cook_time_minutes: int | None` to `ParsedRecipe`; update
+   `EXTRACTION_PROMPT` to convert any printed cook time to total minutes (e.g. "1 hour 15
+   minutes" → 75), `null` if not visible. (Ratings are never scanned — they're always
+   user-entered after the fact, so no schema change needed for those three.)
+5. `POST /api/recipes` / `PUT /api/recipes/{id}`: accept and persist all four new fields.
+
+**Verify**
+- `pytest -q`: create/edit a recipe with ratings + cook time, confirm persisted; confirm `None`
+  (unrated / unset) round-trips correctly; mock a scan response including `cook_time_minutes`
+  and confirm it flows through to the save payload.
+- Manual: rate a recipe and set its cook time on phone, reload, confirm both stuck.
+
+## M10 — Image crop/rotate + recipe thumbnail
+
+**This reverses SPEC.md §9's "Editing photos (crop/rotate) in-app" non-goal — noted, not
+re-litigated, since it's explicitly requested now.**
+
+**Tasks**
+1. `images.py`: add `crop_and_rotate(source_path, box: tuple[int,int,int,int], angle: int) ->
+   str` — Pillow crop + rotate (90° increments to start; free rotation is a nice-to-have, not
+   required), re-encode JPEG q85, save as a new `photos/<uuid4>.jpg`, return the relative path.
+2. A crop/rotate UI: `<canvas>`-based drag-to-crop rectangle + rotate buttons, vanilla JS, no
+   new dependency. Applies to cookbook covers and to any recipe source photo being set as the
+   thumbnail.
+3. `models.py`: add `thumbnail: str | None` to `Recipe` (same relative-path convention as
+   `cover_image`/`source_photos`).
+4. New endpoint (e.g. `POST /api/photos/crop`) accepting `{source_path, box, angle, target}`
+   (`target` = `cookbook_cover` | `recipe_thumbnail`) — calls `crop_and_rotate`, then updates the
+   relevant `Cookbook.cover_image` or `Recipe.thumbnail`.
+5. "Set as thumbnail" action reachable from the recipe edit form's existing source-photo
+   thumbnails.
+
+**Verify**
+- `pytest -q`: `crop_and_rotate` produces correctly sized/rotated output for known inputs
+  (e.g. rotate 90° swaps width/height); the crop endpoint persists `thumbnail`/`cover_image`
+  correctly.
+- Manual: crop a cookbook cover and a recipe thumbnail on phone, confirm the result looks right
+  and survives a reload.
+
+## M11 — List/thumbnail view toggle
+
+**Depends on M10** (needs `Recipe.thumbnail` to exist).
+
+**Tasks**
+1. `recipes_list.html` + `app.js`: a List/Thumbnail toggle, persisted via `localStorage`
+   (no server round-trip — single-user app).
+2. Thumbnail view: card grid showing `recipe.thumbnail`, falling back to a generated
+   color+title placeholder (reuse the existing `cover_hue` pattern from the bookshelf) when unset.
+3. List view: today's existing plain list, unchanged.
+
+**Verify**
+- Manual: toggle views on phone, confirm the thumbnail grid shows correct images/placeholders
+  and the preference survives navigation/reload.
+
+## M12 — Cooking Mode
+
+**Tasks**
+1. `GET /recipes/{id}/cook`: new route/template. Shows one step at a time; step index tracked
+   client-side (JS state, optionally reflected in a URL fragment so back/forward work).
+2. Navigation: swipe left/right (touch events with a distance threshold) plus on-screen
+   Prev/Next buttons as the non-touch/desktop fallback.
+3. A toggle button reveals/hides the full ingredient list (today's existing `ingredient_lines`,
+   unchanged data) without leaving the current step or losing position when toggled.
+4. Large step text and large tap targets — this needs to be usable one-handed, at arm's length,
+   with messy hands.
+5. Clear way to exit back to the recipe detail page.
+
+**Verify**
+- Manual: open Cooking Mode on a real recipe on phone, swipe through every step, toggle the
+  ingredient panel open/closed mid-recipe without losing step position, confirm readability at
+  arm's length.
+- `pytest -q`: route renders 200 for a real recipe, 404 for a missing one.
+
+## M13 — Local (OCR) vs AI processing toggle
+
+**Biggest milestone in this phase.** Uses `pytesseract` (wraps the system `tesseract` binary) —
+confirmed. This is the first dependency in the project added outside the original M0 list, and
+the first to require an OS-level package, not just a `pip install`:
+`python:3.12-slim` doesn't ship `tesseract-ocr`, so the `Containerfile` needs an
+`apt-get install -y tesseract-ocr` step (and local dev machines need it installed too, e.g.
+`brew install tesseract` on macOS) alongside adding `pytesseract` to `requirements.txt`.
+
+**Tasks**
+1. Add `pytesseract` to `requirements.txt`; document the system `tesseract` dependency for local
+   dev in `README.md`; add the `apt-get install tesseract-ocr` step to the `Containerfile`.
+2. `local_ocr.py` (new module): `extract_text(image_bytes) -> str` (OCR call);
+   `heuristic_parse(text) -> ParsedRecipe`-shaped result — regex/heuristic line-splitting
+   (reuse `shopping.parse_manual_item`'s qty/unit-prefix pattern per line for ingredients;
+   numbered lines become steps). Document this as best-effort, not equivalent-quality to Claude.
+3. `POST /api/scan-local`: parallel endpoint to the existing `/api/scan`, same
+   save-photo-then-process shape, returns the same JSON contract so the existing review-form JS
+   can render either path's result identically.
+4. `scan.html`: a Local/AI mode toggle before scanning. On a local-mode result, the form is
+   pre-filled but visibly labeled as guessed, with a prominent "Submit to AI instead" button that
+   re-runs the *existing* Claude path on the *same already-saved* photos (no re-upload).
+
+**Verify**
+- `pytest -q`: mock the OCR call, unit-test `heuristic_parse` against a handful of synthetic
+  OCR-text fixtures covering clean and messy layouts.
+- Manual: scan the same real cookbook page via both Local and AI modes, compare quality
+  side-by-side, confirm "Submit to AI" reuses the saved photo without re-uploading.
+
+## M14 — Export/Import
+
+**Goes last — the export format should only need to be defined once, after every schema change
+above has landed.**
+
+**Tasks**
+1. `GET /api/export`: a zip archive — `data.json` (every `Cookbook`, `Recipe`,
+   `IngredientLine`, `Tag`/`RecipeTag`, including ratings, cook time, and thumbnail paths;
+   excludes `ShoppingListItem`) plus a `photos/` folder with every referenced photo file.
+2. `POST /api/import`: accepts an archive in the same format.
+   - Cookbooks/Tags: match by name, reuse if found, else create.
+   - Recipes: match by `(title, cookbook)`; skip if an identical one already exists, else insert
+     as new with remapped `cookbook_id`/tag links.
+   - Photos: copied in under fresh UUIDs (collision-proof by construction); `source_photos`/
+     `thumbnail`/`cover_image` paths remapped to match.
+3. A minimal settings page (new — nothing like it exists yet) exposing Export (download) and
+   Import (file upload), with a dry-run summary ("N cookbooks, M recipes will be added") before
+   committing.
+
+**Verify**
+- `pytest -q`: export → import into a second empty DB reproduces the same data; import a
+  modified export containing one exact-duplicate recipe and one genuinely new one — confirm the
+  duplicate is skipped and the new one is added; confirm photos survive the round trip.
+- Manual: export from the dev server, import into a fresh local DB, confirm cookbooks, recipes,
+  photos, ratings, and thumbnails all appear correctly.
