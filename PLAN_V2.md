@@ -10,19 +10,14 @@ Verify, one milestone per session, `pytest -q` green before moving on.
 - **Cooking Mode** does *not* associate ingredients/tools with individual steps. No per-step
   tagging, no "tools" concept. It's a one-step-at-a-time swipeable view with a toggle to show/hide
   the full ingredient list without losing your place. Much simpler than the original ask implied.
-- **Local image processing** means real OCR + heuristic field-splitting (attempts to fill the
-  same structured fields Claude does), not just a raw-text dump. Expect meaningfully lower
-  accuracy than the Claude path on messy cookbook layouts — this is flagged as a real risk in M13,
-  not a promise of parity.
+- ~~**Local image processing** means real OCR + heuristic field-splitting...~~ **Built, tried,
+  and removed** — see M13.
 - **Ratings**: overall and taste are 1–5 stars. Effort is a 5-point *named* ordinal scale —
   Low / Medium-Low / Medium / Medium-High / High — not stars (effort isn't a "more is better"
   metric, so a labeled control reads better than a star count).
 - Recipes also get a **cook time** field.
 - **Import** always merges (matches cookbooks/tags by name, skips exact-duplicate recipes,
   remaps IDs) — never a destructive replace. Two servers' exports can be combined freely.
-- **Local-OCR engine is confirmed**: `pytesseract` (wraps the system `tesseract` binary). This
-  is the first dependency in the project added outside the original M0 list — noted, not
-  re-litigated, since it's now explicitly approved.
 
 ## Assumptions I'm making (flag if wrong, otherwise treated as settled)
 
@@ -45,9 +40,9 @@ Verify, one milestone per session, `pytest -q` green before moving on.
 ## Milestone order and why
 
 Simple/independent features first (de-risk, build momentum), thumbnail infra before the view
-toggle that depends on it, the two biggest/riskiest efforts (local OCR, export/import) last —
-export/import specifically goes last so its format only has to be defined once, after every
-other schema change in this phase has landed.
+toggle that depends on it, export/import last so its format only has to be defined once, after
+every other schema change in this phase has landed. (Local OCR was also meant to go before
+export/import for the same reason — moot now that it's removed, see M13.)
 
 | # | Feature | Depends on |
 |---|---|---|
@@ -56,7 +51,7 @@ other schema change in this phase has landed.
 | M10 | Image crop/rotate + recipe thumbnail | — |
 | M11 | List/thumbnail view toggle | M10 |
 | M12 | Cooking Mode | — |
-| M13 | Local (OCR) vs AI processing toggle | — |
+| M13 | ~~Local (OCR) vs AI processing toggle~~ — removed after trying it | — |
 | M14 | Export/Import | all of the above (schema must be final) |
 
 ---
@@ -163,34 +158,17 @@ re-litigated, since it's explicitly requested now.**
   arm's length.
 - `pytest -q`: route renders 200 for a real recipe, 404 for a missing one.
 
-## M13 — Local (OCR) vs AI processing toggle
+## M13 — Local (OCR) vs AI processing toggle — REMOVED
 
-**Biggest milestone in this phase.** Uses `pytesseract` (wraps the system `tesseract` binary) —
-confirmed. This is the first dependency in the project added outside the original M0 list, and
-the first to require an OS-level package, not just a `pip install`:
-`python:3.12-slim` doesn't ship `tesseract-ocr`, so the `Containerfile` needs an
-`apt-get install -y tesseract-ocr` step (and local dev machines need it installed too, e.g.
-`brew install tesseract` on macOS) alongside adding `pytesseract` to `requirements.txt`.
-
-**Tasks**
-1. Add `pytesseract` to `requirements.txt`; document the system `tesseract` dependency for local
-   dev in `README.md`; add the `apt-get install tesseract-ocr` step to the `Containerfile`.
-2. `local_ocr.py` (new module): `extract_text(image_bytes) -> str` (OCR call);
-   `heuristic_parse(text) -> ParsedRecipe`-shaped result — regex/heuristic line-splitting
-   (reuse `shopping.parse_manual_item`'s qty/unit-prefix pattern per line for ingredients;
-   numbered lines become steps). Document this as best-effort, not equivalent-quality to Claude.
-3. `POST /api/scan-local`: parallel endpoint to the existing `/api/scan`, same
-   save-photo-then-process shape, returns the same JSON contract so the existing review-form JS
-   can render either path's result identically.
-4. `scan.html`: a Local/AI mode toggle before scanning. On a local-mode result, the form is
-   pre-filled but visibly labeled as guessed, with a prominent "Submit to AI instead" button that
-   re-runs the *existing* Claude path on the *same already-saved* photos (no re-upload).
-
-**Verify**
-- `pytest -q`: mock the OCR call, unit-test `heuristic_parse` against a handful of synthetic
-  OCR-text fixtures covering clean and messy layouts.
-- Manual: scan the same real cookbook page via both Local and AI modes, compare quality
-  side-by-side, confirm "Submit to AI" reuses the saved photo without re-uploading.
+Built (pytesseract + system tesseract, `local_ocr.py` heuristic parsing, `/api/scan-local` +
+`/api/scan-escalate`, the scan-page Local/AI toggle) and verified working — real Tesseract OCR on
+a synthetic recipe image extracted nearly everything correctly, and the "Submit to AI" escalation
+against the live Claude API worked and clearly demonstrated the intended quality gap. Owner
+feedback after using it: **"trash... worse than worthless."** Reverted wholesale via
+`git revert` (commit `fd315da`, reverting `669beab`) rather than fixed — this wasn't a bug to
+patch, the feature itself wasn't wanted once tried. Not re-attempting in a different form; if a
+non-AI scan path is ever wanted again, revisit from scratch rather than resurrecting this
+implementation.
 
 ## M14 — Export/Import
 
