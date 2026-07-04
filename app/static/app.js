@@ -1,3 +1,35 @@
+const THEME_KEY = "theme-preference";
+
+function getStoredTheme() {
+  return localStorage.getItem(THEME_KEY); // "light" | "dark" | null (null = system)
+}
+
+function updateThemeToggleLabel() {
+  const btn = document.getElementById("theme-toggle-btn");
+  if (!btn) return;
+  const stored = getStoredTheme();
+  btn.textContent = stored === "light" ? "☀️ Light" : stored === "dark" ? "🌙 Dark" : "🖥️ System";
+}
+
+function applyTheme(theme) {
+  if (theme === "light" || theme === "dark") {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem(THEME_KEY, theme);
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+    localStorage.removeItem(THEME_KEY);
+  }
+  updateThemeToggleLabel();
+}
+
+document.getElementById("theme-toggle-btn")?.addEventListener("click", () => {
+  const stored = getStoredTheme();
+  const next = stored === null ? "light" : stored === "light" ? "dark" : null;
+  applyTheme(next);
+});
+
+updateThemeToggleLabel();
+
 function wireRowControls(row) {
   row.querySelector(".remove-row").addEventListener("click", () => row.remove());
   row.querySelector(".move-up").addEventListener("click", () => {

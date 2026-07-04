@@ -8,10 +8,19 @@
   <link rel="manifest" href="/static/manifest.json">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
+  <script>
+    (function () {
+      var stored = localStorage.getItem("theme-preference");
+      if (stored === "light" || stored === "dark") {
+        document.documentElement.setAttribute("data-theme", stored);
+      }
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar">
     <span class="brand">Recipe DB</span>
+    <button type="button" id="theme-toggle-btn" class="theme-toggle" aria-label="Toggle theme"></button>
   </header>
 
   <main class="content">
