@@ -3,8 +3,8 @@
   "short_name": "Recipes",
   "display": "standalone",
   "start_url": "/",
-  "background_color": "#fafafa",
-  "theme_color": "#2a6f4f",
+  "background_color": "#fbfdf8",
+  "theme_color": "#006c47",
   "icons": [
     {
       "src": "/static/icons/icon-192.png",

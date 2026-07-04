@@ -195,3 +195,38 @@ above has landed.**
   duplicate is skipped and the new one is added; confirm photos survive the round trip.
 - Manual: export from the dev server, import into a fresh local DB, confirm cookbooks, recipes,
   photos, ratings, and thumbnails all appear correctly.
+
+## M15 — Material Design 3 redesign (retroactive note)
+
+Not in the original plan — added after M14 shipped, once the owner wanted to move on to
+aesthetics. Relaxes SPEC.md §8's "single plain CSS file, no framework" only in spirit (still a
+single hand-written CSS file, no JS framework/build step added) rather than adopting Google's
+actual Material Web Components, which would have meant rearchitecting every interactive piece of
+vanilla JS built across M0–M14 around Lit/shadow-DOM custom elements — judged too high-risk for
+the payoff.
+
+**What changed:**
+- Full MD3 color-role token system (primary/secondary/tertiary/error/surface, each with "on-X"
+  and light/dark variants), generated from the existing brand green (`#2a6f4f`) as the seed via
+  Google's own `@material/material-color-utilities` `themeFromSourceColor` — run once as a
+  one-off Node script (not a runtime or project dependency) to get the algorithmically-correct
+  palette rather than a hand-guessed approximation. Wired through the same `prefers-color-scheme`
+  / `data-theme` override mechanism from M8.
+- MD3 shape scale, elevation levels, and component patterns (filled/outlined buttons, outlined
+  text fields, chips, cards, list items, dialogs, snackbar) applied to every existing template's
+  markup via CSS only — no template rewrites beyond `base.html`.
+- Desktop experience per MD3's own responsive nav guidance: bottom navigation bar below 600px
+  width (unchanged interaction, restyled), switching to a persistent left navigation rail above
+  600px, with `.content` gaining a centered max-width. Single shared nav markup in `base.html`;
+  the mobile/desktop switch is pure CSS, no JS or duplicated markup.
+- Regenerated the manifest icons and `theme_color` to match the new primary tone.
+
+**Verify**
+- `pytest -q` still green (106 passed) — confirms `request.url.path`-based active-nav-item
+  logic didn't break any route.
+- Structural check via an isolated dev server: every page 200s, active nav-item/icon-button
+  highlighting confirmed correct per route, CSS token/media-query presence confirmed, brace-
+  balance sanity check on the full stylesheet.
+- Visual judgment (does it actually look clean/cohesive, mobile and desktop, light and dark) is
+  the owner's to make — this environment has no working screenshot/browser-automation path (see
+  memory), so this wasn't confirmed visually before handing off.

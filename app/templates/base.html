@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2a6f4f">
+  <meta name="theme-color" content="#006c47">
   <title>{% block title %}Recipe DB{% endblock %}</title>
   <link rel="manifest" href="/static/manifest.json">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
@@ -18,24 +18,40 @@
   </script>
 </head>
 <body>
-  <header class="topbar">
-    <span class="brand">Recipe DB</span>
-    <div class="topbar-actions">
-      <a href="/settings" class="settings-link" aria-label="Settings">⚙</a>
-      <button type="button" id="theme-toggle-btn" class="theme-toggle" aria-label="Toggle theme"></button>
+  <div class="app-shell">
+    <nav class="nav-rail" aria-label="Primary">
+      <a href="/" class="nav-item{% if request.url.path == '/' or request.url.path.startswith('/cookbooks') or request.url.path == '/unfiled' %} active{% endif %}">
+        <span class="nav-icon">📚</span>
+        <span class="nav-label">Bookshelf</span>
+      </a>
+      <a href="/recipes" class="nav-item{% if request.url.path.startswith('/recipes') %} active{% endif %}">
+        <span class="nav-icon">🍽️</span>
+        <span class="nav-label">Recipes</span>
+      </a>
+      <a href="/scan" class="nav-item{% if request.url.path == '/scan' %} active{% endif %}">
+        <span class="nav-icon">📷</span>
+        <span class="nav-label">Scan</span>
+      </a>
+      <a href="/shopping-list" class="nav-item{% if request.url.path.startswith('/shopping-list') %} active{% endif %}">
+        <span class="nav-icon">🛒</span>
+        <span class="nav-label">Shopping List</span>
+      </a>
+    </nav>
+
+    <div class="app-main">
+      <header class="top-app-bar">
+        <span class="top-app-bar-title">{{ self.title() }}</span>
+        <div class="top-app-bar-actions">
+          <a href="/settings" class="icon-button{% if request.url.path == '/settings' %} active{% endif %}" aria-label="Settings">⚙️</a>
+          <button type="button" id="theme-toggle-btn" class="icon-button theme-toggle" aria-label="Toggle theme"></button>
+        </div>
+      </header>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
     </div>
-  </header>
-
-  <main class="content">
-    {% block content %}{% endblock %}
-  </main>
-
-  <nav class="tabbar">
-    <a href="/">Bookshelf</a>
-    <a href="/recipes">Recipes</a>
-    <a href="/scan">Scan</a>
-    <a href="/shopping-list">Shopping List</a>
-  </nav>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>
