@@ -461,46 +461,6 @@ select:focus {
   margin-bottom: 1rem;
 }
 
-.filters-panel {
-  flex-basis: 100%;
-  background: var(--md-surface-container-low);
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--md-shape-md);
-  padding: 0.75rem 1rem;
-}
-
-.filters-panel summary {
-  cursor: pointer;
-  font-weight: 500;
-  color: var(--md-on-surface);
-}
-
-.filter-field {
-  margin-top: 0.85rem;
-}
-
-.filter-field-label {
-  display: block;
-  font-size: 0.8rem;
-  color: var(--md-on-surface-variant);
-  font-weight: 500;
-  margin-bottom: 0.35rem;
-}
-
-.filter-field-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.filter-field-controls select,
-.filter-field-controls input {
-  width: auto;
-  flex: 0 1 160px;
-  margin: 0;
-}
-
 .search-form select {
   flex: 0 0 auto;
   width: auto;
@@ -510,6 +470,70 @@ select:focus {
 .search-form input[type="text"] {
   flex: 1;
   min-width: 0;
+  margin: 0;
+}
+
+.filter-bar {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filter-dropdown {
+  position: relative;
+}
+
+.filter-dropdown-btn {
+  height: 36px;
+  padding: 0 0.9rem;
+  border-radius: var(--md-shape-sm);
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  color: var(--md-on-surface);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.filter-dropdown-btn.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+}
+
+.filter-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 20;
+  width: 220px;
+  background: var(--md-surface-container-high);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  box-shadow: var(--md-elevation-2);
+  padding: 0.85rem;
+}
+
+.filter-dropdown-menu label {
+  margin-bottom: 0.6rem;
+}
+
+.filter-dropdown-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.sort-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.sort-controls select {
+  width: auto;
   margin: 0;
 }
 
@@ -815,6 +839,55 @@ select:focus {
 
 .move-controls {
   padding-right: 1rem;
+}
+
+.recipe-table {
+  display: none;
+}
+
+.mobile-recipe-list {
+  display: block;
+}
+
+@media (min-width: 600px) {
+  .recipe-table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--md-surface-container-low);
+    border-radius: var(--md-shape-md);
+    overflow: hidden;
+  }
+
+  .recipe-table th,
+  .recipe-table td {
+    text-align: left;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+  }
+
+  .recipe-table th {
+    color: var(--md-on-surface-variant);
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+
+  .recipe-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .recipe-table a {
+    color: var(--md-on-surface);
+    text-decoration: none;
+  }
+
+  .sort-indicator {
+    font-size: 0.7rem;
+  }
+
+  .mobile-recipe-list {
+    display: none;
+  }
 }
 
 .cover-rating {

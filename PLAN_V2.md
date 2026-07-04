@@ -663,3 +663,70 @@ them instead of reading as one control.
 - Manual check on an isolated dev server: confirmed the Diet field renders inside
   `.filters-panel` with the same label styling as the other three, confirmed `?diet=vegan` keeps
   the panel `open` on reload with the matching chip marked `active`.
+
+## M24 — Recipes page redesign: dropdown filters + sortable table (Jira-style)
+
+Owner shared a Jira screenshot as a reference for where they wanted `/recipes` to head: compact
+"Status ▾"-style dropdown filter buttons instead of an expanded box, and a data table with
+sortable columns instead of a plain list. Explicitly not a 1:1 copy. Two real forks here, resolved
+via clarifying questions before building:
+1. A wide sortable table is a desktop pattern — doesn't fit a phone screen, and this app is
+   primarily used from an iPhone. Owner agreed: **table at ≥600px, existing simpler list stays on
+   mobile** — but instead of clickable column headers (awkward on mobile, no headers to tap in a
+   stacked layout), sorting is driven by a **Sort-by dropdown + Ascending/Descending toggle** that
+   works identically on both layouts. Column headers get a small non-interactive ▲/▼ indicating
+   the active sort, but aren't themselves clickable.
+2. Filters becoming real dropdown *buttons* (open a popover, close on outside click) rather than
+   the tightened-but-still-a-big-box `<details>` from the previous follow-up — owner chose this
+   explicitly even knowing it's genuinely new UI machinery (this app had no popover/menu component
+   until now).
+
+**What changed:**
+- `app/routers/recipes.py`: `list_recipes` gained a `direction` param (`"asc"`/`"desc"`).
+  `_apply_recipe_sort()` now takes `(query, sort, direction)` instead of a hardcoded direction per
+  field — `RECIPE_SORT_COLUMNS` maps the four sort keys to their columns, and
+  `DEFAULT_SORT_DIRECTION` supplies a sensible default per field (rating: highest first / desc;
+  cook_time & effort: lowest first / asc; title: A→Z / asc) whenever `direction` isn't explicitly
+  passed, so switching *which* field you sort by still lands on a sensible direction rather than
+  always defaulting to ascending.
+  Since Rating/Cook time/Effort/Diet/Sort/Direction are now all native fields inside the *same*
+  `<form>` (no longer separate instant-navigate chip links except Tag), the whole
+  `query_without_tag`/`query_without_diet`/`query_without_sort` multi-variant URL-building scheme
+  collapsed down to just `query_without_tag` — the one remaining chip-link filter.
+- `diet` moved from a chip row to a plain `<select>` (with an "Any" option, matching Effort's
+  pattern) — the *filtering logic* is unchanged (still a Python-side post-filter since `diets` is
+  a JSON column), only the control changed.
+- `recipes_list.html`: four `.filter-dropdown` components (Rating, Cook time, Effort, Diet), each
+  a button showing "Field: value ▾" (with an `.active` style once set) that reveals a small
+  popover menu with that field's controls plus **Apply** (submits the form) and **Clear** (blanks
+  just that field, then resubmits). Sort-by/Direction are plain `<select>`s that auto-submit on
+  change. Tag chips are untouched (still instant-navigate links, not converted to a dropdown —
+  they don't have a comparison/value shape like the other three, and weren't part of this ask).
+- New `#recipes-list-view` now contains *two* server-rendered blocks: `<table class="recipe-table">`
+  (Title/Cook time/Effort/Rating columns, hidden by default) and the existing
+  `<ul class="recipe-list mobile-recipe-list">` (shown by default) — a pure CSS media-query swap
+  at 600px, exactly mirroring the nav-rail/bottom-bar responsive pattern from M15. The
+  List/Thumbnails JS toggle is unchanged and sits a layer above this (List ⇄ Thumbnails first,
+  then table-vs-mobile-list is resolved by viewport width within "List").
+- New `app.js` behavior — the app's first popover-menu component: click a `.filter-dropdown-btn`
+  to toggle its `.filter-dropdown-menu` (closing any other open one first), a document-level click
+  listener closes any open menu on an outside click, `.filter-clear-btn` blanks its
+  `data-clear`-named field(s) and calls `form.requestSubmit()`, and `.auto-submit` selects call
+  `form.requestSubmit()` on change. Used `requestSubmit()` deliberately, not the older `submit()`
+  — `submit()` bypasses the `submit` event entirely, which would skip `prepareSearchForm()` and
+  silently drop the current title/ingredient search text every time a filter was cleared or the
+  sort order changed.
+
+**Verify**
+- `pytest -q` green (122 passed — updated one assertion count from 2→3 since the rating now
+  renders in three server-side blocks (table + mobile list + thumbnails) instead of two).
+- Manual check on an isolated dev server: confirmed all four filter dropdown buttons render;
+  applied `cook_time_value=30` and `diet=vegan` and confirmed both buttons switch to their
+  `active` style with a value summary ("Cook time: ≤30m ▾", "Diet: Vegan ▾"); confirmed the table
+  renders with all four columns populated correctly for a recipe with rating/cook-time/effort/diet
+  set.
+- Not verified by me: actual dropdown open/close/outside-click interaction and the
+  Clear/auto-submit JS paths, since this environment has no browser automation (see
+  `no_screenshot_automation` memory) — reasoned through carefully (including the `submit()` vs
+  `requestSubmit()` fix) but worth a real click-through on a phone/desktop before considering this
+  fully done.

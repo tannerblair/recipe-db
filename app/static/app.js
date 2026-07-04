@@ -612,6 +612,39 @@ function prepareSearchForm(form) {
   return true;
 }
 
+document.querySelectorAll(".filter-dropdown").forEach((dropdown) => {
+  const btn = dropdown.querySelector(".filter-dropdown-btn");
+  const menu = dropdown.querySelector(".filter-dropdown-menu");
+  btn?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const isOpen = !menu.classList.contains("hidden");
+    document.querySelectorAll(".filter-dropdown-menu").forEach((m) => m.classList.add("hidden"));
+    if (!isOpen) menu.classList.remove("hidden");
+  });
+  menu?.addEventListener("click", (event) => event.stopPropagation());
+});
+
+document.addEventListener("click", () => {
+  document.querySelectorAll(".filter-dropdown-menu").forEach((m) => m.classList.add("hidden"));
+});
+
+document.querySelectorAll(".filter-clear-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const form = btn.closest("form");
+    btn.dataset.clear.split(",").forEach((name) => {
+      const field = form.elements.namedItem(name);
+      if (field) field.value = "";
+    });
+    // requestSubmit() (not submit()) so the form's onsubmit/prepareSearchForm still
+    // runs and syncs the hidden q/ingredient fields before navigating.
+    form.requestSubmit();
+  });
+});
+
+document.querySelectorAll(".auto-submit").forEach((el) => {
+  el.addEventListener("change", () => el.form.requestSubmit());
+});
+
 const UNIT_ALIASES = {
   tsp: "tsp",
   teaspoon: "tsp",

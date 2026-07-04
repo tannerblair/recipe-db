@@ -507,9 +507,9 @@ def test_recipes_list_and_thumbnails_show_overall_rating(client):
     _create_recipe(client, title="Unrated Stew")
 
     resp = client.get("/recipes")
-    # both the list view and thumbnail view render server-side (toggled via CSS),
-    # so the rating appears once in each
-    assert resp.text.count("★★★★☆") == 2
+    # the table, mobile list, and thumbnail view all render server-side (toggled via
+    # CSS/JS), so the rating appears once in each
+    assert resp.text.count("★★★★☆") == 3
 
 
 def test_recipes_list_filter_by_rating_at_least(client):

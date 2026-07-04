@@ -104,16 +104,23 @@ RECIPE_SORT_OPTIONS = [
     ("effort", "Effort"),
 ]
 RECIPE_SORT_VALUES = {value for value, _ in RECIPE_SORT_OPTIONS}
+RECIPE_SORT_COLUMNS = {
+    "title": Recipe.title,
+    "rating": Recipe.overall_rating,
+    "cook_time": Recipe.cook_time_minutes,
+    "effort": Recipe.effort_rating,
+}
+# Sensible default direction per field when the user hasn't picked one explicitly
+# (e.g. "highest rated" first, but "quickest"/"easiest" first).
+DEFAULT_SORT_DIRECTION = {"title": "asc", "rating": "desc", "cook_time": "asc", "effort": "asc"}
 
 
-def _apply_recipe_sort(query, sort: str):
-    if sort == "rating":
-        return query.order_by(Recipe.overall_rating.is_(None), Recipe.overall_rating.desc())
-    if sort == "cook_time":
-        return query.order_by(Recipe.cook_time_minutes.is_(None), Recipe.cook_time_minutes)
-    if sort == "effort":
-        return query.order_by(Recipe.effort_rating.is_(None), Recipe.effort_rating)
-    return query.order_by(Recipe.title)
+def _apply_recipe_sort(query, sort: str, direction: str):
+    column = RECIPE_SORT_COLUMNS.get(sort, Recipe.title)
+    ordered = column.desc() if direction == "desc" else column.asc()
+    if sort == "title":
+        return query.order_by(ordered)
+    return query.order_by(column.is_(None), ordered)
 
 
 @router.get("/scan")
@@ -169,10 +176,14 @@ def list_recipes(
     effort_cmp: str = "lte",
     effort_value: int | None = None,
     sort: str = "title",
+    direction: str | None = None,
     session: Session = Depends(get_session),
 ):
     if sort not in RECIPE_SORT_VALUES:
         sort = "title"
+    default_direction = DEFAULT_SORT_DIRECTION.get(sort, "asc")
+    if direction not in ("asc", "desc"):
+        direction = default_direction
 
     query = select(Recipe)
     if cookbook is not None:
@@ -195,7 +206,7 @@ def list_recipes(
         query = query.where(CMP_OPS[cook_time_cmp](Recipe.cook_time_minutes, cook_time_value))
     if effort_value is not None and effort_cmp in CMP_OPS:
         query = query.where(CMP_OPS[effort_cmp](Recipe.effort_rating, effort_value))
-    query = _apply_recipe_sort(query.distinct(), sort)
+    query = _apply_recipe_sort(query.distinct(), sort, direction)
     recipes = session.exec(query).all()
     if diet in DIET_SLUGS:
         recipes = [r for r in recipes if any(d.get("diet") == diet for d in r.diets)]
@@ -218,13 +229,16 @@ def list_recipes(
     if effort_value is not None:
         base_params.append(("effort_cmp", effort_cmp))
         base_params.append(("effort_value", effort_value))
-    base_query = urlencode(base_params)
-    sort_param = [("sort", sort)] if sort != "title" else []
-    query_without_tag = urlencode(base_params + ([("diet", diet)] if diet else []) + sort_param)
-    query_without_diet = urlencode(base_params + ([("tag", tag)] if tag else []) + sort_param)
-    query_without_sort = urlencode(
-        base_params + ([("tag", tag)] if tag else []) + ([("diet", diet)] if diet else [])
-    )
+    if diet:
+        base_params.append(("diet", diet))
+    if sort != "title":
+        base_params.append(("sort", sort))
+    if direction != default_direction:
+        base_params.append(("direction", direction))
+    # tag is the only remaining chip-link filter (Rating/Cook time/Effort/Diet/Sort are all
+    # native fields inside the one form now) -- this preserves every other active filter
+    # when building/clearing a tag chip's href.
+    query_without_tag = urlencode(base_params)
 
     return request.app.state.templates.TemplateResponse(
         request,
@@ -239,16 +253,14 @@ def list_recipes(
             "tag": tag or "",
             "diet": diet or "",
             "sort": sort,
+            "direction": direction,
             "rating_cmp": rating_cmp,
             "rating_value": rating_value,
             "cook_time_cmp": cook_time_cmp,
             "cook_time_value": cook_time_value,
             "effort_cmp": effort_cmp,
             "effort_value": effort_value,
-            "base_query": base_query,
             "query_without_tag": query_without_tag,
-            "query_without_diet": query_without_diet,
-            "query_without_sort": query_without_sort,
         },
     )
 
