@@ -1,0 +1,11 @@
+services:
+  recipe-db:
+    build: .
+    image: localhost/recipe-db:latest
+    ports:
+      - "8176:8176"
+    volumes:
+      - ./recipe-db-data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped

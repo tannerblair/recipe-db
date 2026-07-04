@@ -1,0 +1,14 @@
+[Unit]
+Description=Recipe DB
+
+[Container]
+Image=localhost/recipe-db:latest
+PublishPort=8176:8176
+Volume=%h/recipe-db-data:/app/data:Z
+EnvironmentFile=%h/.config/recipe-db/env
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
