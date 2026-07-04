@@ -636,3 +636,30 @@ how tag/diet filtering already works on this page.
 - Manual check on an isolated dev server: `?rating_value=4&cook_time_cmp=lte&cook_time_value=30`
   returned only the recipe satisfying both; confirmed all four sort chips render with the correct
   one active and the right query string.
+
+### Follow-up — declutter the filters UI
+
+Owner tried M23 live and flagged two things from a screenshot: the diet chips sat in their own row
+below the filter box (visually disconnected from the other filters even though they're the same
+kind of thing), and each filter field's operator dropdown and value box were both `flex: 1` inside
+`.field-row`, so on a wide viewport they ended up stretched far apart with a large dead gap between
+them instead of reading as one control.
+
+- Diet chips moved from their standalone `.tag-chips` row into a fourth field inside
+  `.filters-panel` ("Diet"), styled and labeled the same as Rating/Cook time/Effort. They're still
+  plain `<a href>` links (instant-navigate, not part of the form submission) — moving them inside
+  the `<details>` doesn't change that, it's a pure layout change. `open` now also triggers when
+  `diet` is set, alongside the three comparison values, so an active diet filter keeps the panel
+  expanded on reload.
+- Replaced the reused-but-ill-fitting `.field-row` (designed for two independent same-width
+  labeled inputs, e.g. Servings/Page # in the recipe form) with purpose-built
+  `.filter-field`/`.filter-field-label`/`.filter-field-controls`: a block label above a tight
+  `flex-wrap` row where the operator `<select>` and value `<input>`/`<select>` are both
+  `flex: 0 1 160px` — sized to content up to a cap, sitting directly next to each other, instead of
+  each stretching to fill half the panel.
+
+**Verify**
+- `pytest -q` still green (122 passed — pure template/CSS change, no route behavior touched).
+- Manual check on an isolated dev server: confirmed the Diet field renders inside
+  `.filters-panel` with the same label styling as the other three, confirmed `?diet=vegan` keeps
+  the panel `open` on reload with the matching chip marked `active`.

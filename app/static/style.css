@@ -475,12 +475,30 @@ select:focus {
   color: var(--md-on-surface);
 }
 
-.filters-panel .field-row {
-  margin-top: 0.75rem;
+.filter-field {
+  margin-top: 0.85rem;
 }
 
-.filters-panel .field-row label:last-child {
-  color: transparent;
+.filter-field-label {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+  margin-bottom: 0.35rem;
+}
+
+.filter-field-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filter-field-controls select,
+.filter-field-controls input {
+  width: auto;
+  flex: 0 1 160px;
+  margin: 0;
 }
 
 .search-form select {

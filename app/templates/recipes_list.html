@@ -21,40 +21,37 @@
   {% if diet %}<input type="hidden" name="diet" value="{{ diet }}">{% endif %}
   {% if sort != "title" %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
 
-  <details class="filters-panel" {% if rating_value or cook_time_value or effort_value %}open{% endif %}>
+  <details class="filters-panel" {% if rating_value or cook_time_value or effort_value or diet %}open{% endif %}>
     <summary>Filters</summary>
-    <div class="field-row">
-      <label>Overall rating
+    <div class="filter-field">
+      <span class="filter-field-label">Overall rating</span>
+      <div class="filter-field-controls">
         <select name="rating_cmp">
           <option value="gte" {% if rating_cmp == "gte" %}selected{% endif %}>at least</option>
           <option value="lte" {% if rating_cmp == "lte" %}selected{% endif %}>at most</option>
         </select>
-      </label>
-      <label>&nbsp;
         <input type="number" name="rating_value" min="1" max="5" placeholder="e.g. 4"
                value="{{ rating_value if rating_value is not none else '' }}">
-      </label>
+      </div>
     </div>
-    <div class="field-row">
-      <label>Cook time
+    <div class="filter-field">
+      <span class="filter-field-label">Cook time</span>
+      <div class="filter-field-controls">
         <select name="cook_time_cmp">
           <option value="lte" {% if cook_time_cmp == "lte" %}selected{% endif %}>at most</option>
           <option value="gte" {% if cook_time_cmp == "gte" %}selected{% endif %}>at least</option>
         </select>
-      </label>
-      <label>&nbsp;
         <input type="number" name="cook_time_value" min="0" placeholder="minutes"
                value="{{ cook_time_value if cook_time_value is not none else '' }}">
-      </label>
+      </div>
     </div>
-    <div class="field-row">
-      <label>Effort
+    <div class="filter-field">
+      <span class="filter-field-label">Effort</span>
+      <div class="filter-field-controls">
         <select name="effort_cmp">
           <option value="lte" {% if effort_cmp == "lte" %}selected{% endif %}>at most</option>
           <option value="gte" {% if effort_cmp == "gte" %}selected{% endif %}>at least</option>
         </select>
-      </label>
-      <label>&nbsp;
         <select name="effort_value">
           <option value="" {% if effort_value is none %}selected{% endif %}>Any</option>
           <option value="1" {% if effort_value == 1 %}selected{% endif %}>Low</option>
@@ -63,7 +60,21 @@
           <option value="4" {% if effort_value == 4 %}selected{% endif %}>Medium-High</option>
           <option value="5" {% if effort_value == 5 %}selected{% endif %}>High</option>
         </select>
-      </label>
+      </div>
+    </div>
+    <div class="filter-field">
+      <span class="filter-field-label">Diet</span>
+      <div class="filter-field-controls">
+        {% for slug, label in diet_types %}
+        <a class="tag-chip {% if diet == slug %}active{% endif %}"
+           href="/recipes?{{ query_without_diet }}{% if query_without_diet %}&{% endif %}diet={{ slug }}">
+          {{ label }}
+        </a>
+        {% endfor %}
+        {% if diet %}
+        <a class="tag-chip clear-tag" href="/recipes?{{ query_without_diet }}">Clear {{ icon("close", size=14) }}</a>
+        {% endif %}
+      </div>
     </div>
   </details>
 
@@ -92,18 +103,6 @@
   {% endif %}
 </div>
 {% endif %}
-
-<div class="tag-chips">
-  {% for slug, label in diet_types %}
-  <a class="tag-chip {% if diet == slug %}active{% endif %}"
-     href="/recipes?{{ query_without_diet }}{% if query_without_diet %}&{% endif %}diet={{ slug }}">
-    {{ label }}
-  </a>
-  {% endfor %}
-  {% if diet %}
-  <a class="tag-chip clear-tag" href="/recipes?{{ query_without_diet }}">Clear diet {{ icon("close", size=14) }}</a>
-  {% endif %}
-</div>
 
 {% if recipes %}
 <ul class="recipe-list" id="recipes-list-view">
