@@ -239,6 +239,11 @@ a {
   flex-shrink: 0;
 }
 
+.icon {
+  display: block;
+  flex-shrink: 0;
+}
+
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -249,7 +254,6 @@ a {
   border: none;
   background: none;
   color: var(--md-on-surface-variant);
-  font-size: 1.2rem;
   text-decoration: none;
   cursor: pointer;
 }
@@ -292,7 +296,6 @@ a {
 }
 
 .nav-icon {
-  font-size: 1.35rem;
   width: 56px;
   height: 32px;
   display: flex;
@@ -495,6 +498,7 @@ select:focus {
 .tag-chip {
   display: inline-flex;
   align-items: center;
+  gap: 0.3rem;
   height: 32px;
   padding: 0 0.9rem;
   border-radius: var(--md-shape-sm);
@@ -777,11 +781,13 @@ select:focus {
   right: -8px;
   width: 26px;
   height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--md-shape-full);
   border: none;
   background: var(--md-error);
   color: var(--md-on-error);
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -804,12 +810,13 @@ select:focus {
   right: -8px;
   width: 22px;
   height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--md-shape-full);
   border: none;
   background: var(--md-error);
   color: var(--md-on-error);
-  font-size: 0.7rem;
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -872,6 +879,9 @@ select:focus {
 }
 
 .row-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--md-outline);
   background: var(--md-surface-container-low);
   color: var(--md-on-surface);

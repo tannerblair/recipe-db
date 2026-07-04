@@ -82,7 +82,7 @@
   <div class="grid-header">
     <h2>Steps</h2>
     {% if recipe.steps %}
-    <a href="/recipes/{{ recipe.id }}/cook" class="btn-primary">▶ Start cooking</a>
+    <a href="/recipes/{{ recipe.id }}/cook" class="btn-primary">{{ icon("play_arrow", size=18) }} Start cooking</a>
     {% endif %}
   </div>
   <ol class="step-view-list">

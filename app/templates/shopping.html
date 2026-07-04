@@ -25,7 +25,7 @@
   <li class="shopping-item {% if item.checked %}checked{% endif %}">
     <form method="post" action="/shopping-list/{{ item.id }}/toggle" class="toggle-form">
       <button type="submit" class="toggle-btn">
-        <span class="check-box">{% if item.checked %}✓{% endif %}</span>
+        <span class="check-box">{% if item.checked %}{{ icon("check", size=16) }}{% endif %}</span>
         <span class="item-name">{{ item.name }}</span>
         {% if item.quantity is not none %}
         <span class="item-qty">{{ format_quantity(item.quantity, item.unit) }}{% if item.unit %} {{ item.unit }}{% endif %}</span>

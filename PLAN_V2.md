@@ -360,3 +360,51 @@ left out above.
 - Manual check on an isolated dev server: confirmed diet chips carry an active `tag` param and
   vice versa, the combined `tag=soup&diet=vegan` filter returns only the matching recipe, and
   both "Clear tag"/"Clear diet" links drop only their own filter.
+
+## M19 — Emoji icons replaced with Material Symbols; redundant labels dropped
+
+Owner asked to swap the emoji icons (📚 🍽️ 📷 🛒 ⚙️ ☀️ 🌙 🖥️ ▶ ✕ ✓) used throughout the MD3
+redesign (M15) for real Material Symbols glyphs, and to drop the accompanying word wherever the
+icon alone is unambiguous (their example: a moon icon doesn't need the word "Dark" next to it).
+Asked whether that should extend to the bottom nav/rail's labels too — owner chose to keep labels
+there (matches MD3's own primary-nav convention); only secondary controls lost their text.
+
+**What changed:**
+- New `app/icons.py`: an `ICON_PATHS` dict of real path data pulled directly from Google's
+  `material-design-icons` GitHub repo (outlined style, 24px/960 viewBox) — not hand-approximated —
+  plus `icon_svg(name, size=24)` returning a `Markup`-safe inline `<svg>`. Registered as the
+  `icon()` Jinja global in `main.py`, following the same pattern as `photo_url`/`effort_label`/etc.
+  Inline SVG (rather than an icon font or CDN) keeps the app dependency-free and working offline,
+  consistent with the project's "no build tooling" rule; `fill="currentColor"` means every icon
+  automatically inherits its container's existing color rules (active/hover states) for free.
+- Nav rail (`base.html`): 📚→`menu_book`, 🍽️→`restaurant_menu`, 📷→`photo_camera`,
+  🛒→`shopping_cart` — labels kept per the owner's answer. Settings ⚙️→`settings` (was already
+  label-less). Theme toggle ☀️/🌙/🖥️ + "Light"/"Dark"/"System" text → icon-only
+  `light_mode`/`dark_mode`/`brightness_auto`, since a sun/moon/auto-brightness icon is exactly the
+  kind of self-explanatory case the owner called out.
+- Icon-only conversions elsewhere: cooking mode's "✕ Exit" → close icon only (standard top-corner
+  dismiss pattern); ingredient/step row and photo-thumbnail remove buttons (already icon-only ✕)
+  → close icon SVG; shopping list's checked-item ✓ → `check` icon (same treatment, extended for
+  consistency since it's the same "icon standing in for a word" pattern).
+- Icon + label kept: "▶ Start cooking" → `play_arrow` + "Start cooking" (a bare play icon doesn't
+  specifically say *cooking*); "Clear tag ✕"/"Clear diet ✕" → text + `close` icon (the icon alone
+  doesn't say which filter it clears). Star ratings (★) and the segmented effort control were left
+  untouched — those are rating/selection widgets, not decorative icon-for-word substitutions, so
+  out of scope for this pass.
+- `app.js` got a small duplicate `ICON_PATHS`/`iconMarkup()` (only the 4 icons built dynamically:
+  light_mode/dark_mode/brightness_auto/close) since JS-created elements can't call the Jinja
+  global — kept as plain path-data constants mirroring `app/icons.py`, no shared module needed
+  across a Python/JS boundary.
+- CSS: added a plain `.icon { display: block; flex-shrink: 0; }` reset, dropped now-unused
+  `font-size` rules on `.icon-button`/`.nav-icon` (emoji sizing, meaningless for SVG), added
+  explicit flex-centering to the small round remove-buttons (`.thumb-remove-btn`, `.thumb button`,
+  `.row-controls button`) that previously centered a single text glyph by accident.
+
+**Verify**
+- `node --check app/static/app.js` clean; `pytest -q` green (111 passed, no test depended on the
+  old emoji/text strings).
+- Manual check on an isolated dev server: confirmed no leftover emoji on bookshelf/recipes/scan/
+  shopping-list/settings pages (only the intentionally-kept ★ rating glyphs remain); confirmed the
+  play icon renders next to "Start cooking" on a recipe detail page, the close icon renders alone
+  with `aria-label="Exit cooking mode"` on the cooking-mode page, and the check icon renders inside
+  a toggled shopping-list item's checkbox.

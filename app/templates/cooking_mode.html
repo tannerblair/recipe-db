@@ -3,7 +3,7 @@
 {% block content %}
 <div id="cooking-mode">
   <div class="cooking-header">
-    <a href="/recipes/{{ recipe.id }}" class="cooking-exit">✕ Exit</a>
+    <a href="/recipes/{{ recipe.id }}" class="cooking-exit" aria-label="Exit cooking mode">{{ icon("close") }}</a>
     <span class="cooking-title">{{ recipe.title }}</span>
     <button type="button" id="toggle-ingredients-btn" class="cooking-ingredients-toggle">Ingredients</button>
   </div>

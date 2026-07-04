@@ -31,7 +31,7 @@
   </a>
   {% endfor %}
   {% if tag %}
-  <a class="tag-chip clear-tag" href="/recipes?{{ query_without_tag }}">Clear tag ✕</a>
+  <a class="tag-chip clear-tag" href="/recipes?{{ query_without_tag }}">Clear tag {{ icon("close", size=14) }}</a>
   {% endif %}
 </div>
 {% endif %}
@@ -44,7 +44,7 @@
   </a>
   {% endfor %}
   {% if diet %}
-  <a class="tag-chip clear-tag" href="/recipes?{{ query_without_diet }}">Clear diet ✕</a>
+  <a class="tag-chip clear-tag" href="/recipes?{{ query_without_diet }}">Clear diet {{ icon("close", size=14) }}</a>
   {% endif %}
 </div>
 

@@ -11,6 +11,7 @@ from sqlalchemy import Engine
 from . import db, models  # noqa: F401 -- models import registers tables on SQLModel.metadata
 from .config import settings
 from .diets import DIET_LABELS
+from .icons import icon_svg
 from .routers import cookbooks, recipes, settings as settings_router, shopping
 from .units import format_quantity
 
@@ -80,6 +81,7 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app.state.templates.env.globals["effort_label"] = effort_label
     app.state.templates.env.globals["star_display"] = star_display
     app.state.templates.env.globals["diet_label"] = diet_label
+    app.state.templates.env.globals["icon"] = icon_svg
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
