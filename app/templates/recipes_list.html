@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Recipes{% endblock %}
 {% block content %}
-<h1>Recipes</h1>
+<div class="grid-header">
+  <h1>Recipes</h1>
+  <div class="view-toggle">
+    <button type="button" id="view-list-btn" class="view-toggle-btn">List</button>
+    <button type="button" id="view-thumb-btn" class="view-toggle-btn">Thumbnails</button>
+  </div>
+</div>
 
 <form method="get" action="/recipes" class="search-form" onsubmit="return prepareSearchForm(this);">
   <select name="search-field" id="search-field">
@@ -30,11 +36,28 @@
 {% endif %}
 
 {% if recipes %}
-<ul class="recipe-list">
+<ul class="recipe-list" id="recipes-list-view">
   {% for recipe in recipes %}
   <li><a href="/recipes/{{ recipe.id }}">{{ recipe.title }}</a></li>
   {% endfor %}
 </ul>
+
+<div class="cover-grid hidden" id="recipes-thumb-view">
+  {% for recipe in recipes %}
+  <a class="cover-tile" href="/recipes/{{ recipe.id }}">
+    {% if recipe.thumbnail %}
+      <img src="{{ photo_url(recipe.thumbnail) }}" alt="{{ recipe.title }}">
+    {% else %}
+      <div class="cover-placeholder" style="background-color: hsl({{ cover_hue(recipe.title) }}, 45%, 55%);">
+        <span>{{ recipe.title }}</span>
+      </div>
+    {% endif %}
+    <div class="cover-caption">
+      <div class="cover-title">{{ recipe.title }}</div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
 {% else %}
 <p class="empty-state">No recipes match your search.</p>
 {% endif %}

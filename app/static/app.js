@@ -699,3 +699,30 @@ document.getElementById("crop-cover-btn")?.addEventListener("click", () => {
     btn.dataset.source = newPath;
   });
 });
+
+// --- recipes list/thumbnail view toggle --------------------------------------
+
+const RECIPES_VIEW_KEY = "recipes-view-mode";
+
+function applyRecipesViewMode(mode) {
+  const listView = document.getElementById("recipes-list-view");
+  const thumbView = document.getElementById("recipes-thumb-view");
+  if (!listView || !thumbView) return;
+  const isThumb = mode === "thumbnail";
+  listView.classList.toggle("hidden", isThumb);
+  thumbView.classList.toggle("hidden", !isThumb);
+  document.getElementById("view-list-btn")?.classList.toggle("active", !isThumb);
+  document.getElementById("view-thumb-btn")?.classList.toggle("active", isThumb);
+}
+
+document.getElementById("view-list-btn")?.addEventListener("click", () => {
+  localStorage.setItem(RECIPES_VIEW_KEY, "list");
+  applyRecipesViewMode("list");
+});
+
+document.getElementById("view-thumb-btn")?.addEventListener("click", () => {
+  localStorage.setItem(RECIPES_VIEW_KEY, "thumbnail");
+  applyRecipesViewMode("thumbnail");
+});
+
+applyRecipesViewMode(localStorage.getItem(RECIPES_VIEW_KEY) || "list");
