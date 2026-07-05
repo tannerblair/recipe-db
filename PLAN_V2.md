@@ -1034,3 +1034,14 @@ Fix: the tag bullet in `_build_extraction_prompt` now frames `suggested_tags` as
 **Verify**
 - `pytest -q` green (149 → 151 passed — added three new assertions covering the key phrase changes: "classification, not transcription", "tag word does not need to appear", "Do not guess transcribed values").
 - Not verified live: this is a pure prompt reframing aimed at loosening the tag rule's grip; same caveat as M28 — real-scan quality is prompt-enforced only, so the next real scan is the true test.
+
+### Follow-up 2 — tags still missing; cause was deployment, not the model
+
+After the classification-framing fix, the owner rescanned and still saw no tags, and shared the actual page photo (a molcajete salsa). Rather than iterating blind on the prompt, the orchestrator ran the photo through the real scan pipeline locally (`prepare_for_api` + `scan_photos`, live API, current prompt) — Claude returned Mexican / Spicy / Appetizer / Make-Ahead / Side Dish plus all five diets (correct: the recipe is entirely vegetables), title, page 35. So the model and prompt were fine; the running container simply predated commit `e92663d` — it had M28's frontend (confirmed by curling the live container's app.js and finding the `suggested_tags` wiring) but the old page-evidence-only tag rule. Remedy: rebuild the container.
+
+The investigation exposed a second latent hazard: static assets were served with no cache-busting, so even after a rebuild, iOS Safari could keep serving a stale `app.js` indefinitely — silently reproducing the same "backend fixed, phone shows nothing" symptom on any future front-end change. Shipped as commit `7a78be8` (delegated to a Sonnet subagent): `base.html`'s four static references now go through a new `static_url()` Jinja global that appends `?v=<first 8 hex of md5 of the file bytes>`, computed once at startup (`build_static_hashes` walking `app/static/`), graceful fallback to an unversioned URL for unknown files. The manifest's internal icon paths were deliberately left alone.
+
+**Verify**
+- `pytest -q` green, 151 → 154 (versioned-URL regex on GET /, missing-file fallback, missing-dir fallback).
+- Live proof of the model side: the owner's actual salsa page produced the tag/diet output above via the real API with the current prompt.
+- Remaining owner action: rebuild/restart the container (`podman compose up -d --build` or docker equivalent) to pick up everything since its last build.
