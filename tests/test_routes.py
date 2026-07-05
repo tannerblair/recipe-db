@@ -1,9 +1,11 @@
 import io
 
+import pytest
 from PIL import Image
 from sqlmodel import Session, select
 
 from app.models import Cookbook, IngredientLine, Recipe, RecipeTag, Tag
+from app.routers import recipes as recipes_router
 
 
 def _make_png_bytes() -> bytes:
@@ -187,6 +189,24 @@ def test_create_recipe_via_api(client, engine):
             ).all()
         )
         assert tag_names == ["soup", "weeknight"]
+
+
+def test_create_recipe_is_atomic_when_tag_sync_fails(client, engine, monkeypatch):
+    # Reproduces a real bug: create_recipe used to commit the Recipe row, then add
+    # ingredients/tags and commit again -- a failure in between left a committed
+    # recipe with no ingredients or tags. It should be a single transaction, so a
+    # failure partway through must roll back the recipe insert too.
+    def boom(*args, **kwargs):
+        raise RuntimeError("tag sync failed")
+
+    monkeypatch.setattr(recipes_router, "_sync_tags", boom)
+
+    with pytest.raises(RuntimeError):
+        client.post("/api/recipes", json=RECIPE_PAYLOAD)
+
+    with Session(engine) as verify_session:
+        assert verify_session.exec(select(Recipe)).all() == []
+        assert verify_session.exec(select(IngredientLine)).all() == []
 
 
 def test_create_recipe_with_ratings_and_cook_time(client, engine):

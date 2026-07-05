@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, func
@@ -395,13 +396,13 @@ async def scan(photos: list[UploadFile] = File(...)):
     for photo in photos:
         data = await photo.read()
         try:
-            source_photos.append(images.save_upload(data))
-            prepared_images.append(images.prepare_for_api(data))
+            source_photos.append(await run_in_threadpool(images.save_upload, data))
+            prepared_images.append(await run_in_threadpool(images.prepare_for_api, data))
         except ValueError as e:
             return JSONResponse(status_code=400, content={"detail": str(e)})
 
     try:
-        parsed = claude.scan_photos(prepared_images)
+        parsed = await run_in_threadpool(claude.scan_photos, prepared_images)
     except claude.ScanError as e:
         return JSONResponse(
             status_code=502,
@@ -430,8 +431,7 @@ def create_recipe(payload: RecipeIn, session: Session = Depends(get_session)):
         manual_position=_next_manual_position(session, payload.cookbook_id),
     )
     session.add(recipe)
-    session.commit()
-    session.refresh(recipe)
+    session.flush()
 
     for position, ingredient in enumerate(payload.ingredients):
         session.add(
@@ -493,7 +493,7 @@ def update_recipe(
 async def upload_photo(photo: UploadFile = File(...)):
     data = await photo.read()
     try:
-        path = images.save_upload(data)
+        path = await run_in_threadpool(images.save_upload, data)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"path": path}
