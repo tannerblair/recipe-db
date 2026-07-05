@@ -190,3 +190,9 @@ def test_shopping_page_renders_copy_reminders_button(client):
     assert resp.status_code == 200
     assert 'id="copy-reminders-btn"' in resp.text
     assert "Copy for Apple Reminders" in resp.text
+
+
+def test_shopping_page_renders_toast_div(client):
+    resp = client.get("/shopping-list")
+    assert resp.status_code == 200
+    assert 'id="toast"' in resp.text
