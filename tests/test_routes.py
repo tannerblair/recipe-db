@@ -230,11 +230,15 @@ def test_create_recipe_with_ratings_and_cook_time(client, engine):
     detail = client.get(f"/recipes/{recipe_id}")
     assert "40 min" in detail.text
     assert "Medium-Low" in detail.text
-    # Ratings now render as the inline-editable star/segmented widgets (pre-filled
+    # Ratings now render as the inline-editable star/effort-slider widgets (pre-filled
     # server-side) rather than the old read-only star_display() glyph string.
     assert 'id="detail-overall-rating" data-value="5"' in detail.text
     assert 'id="detail-taste-rating" data-value="4"' in detail.text
     assert 'id="detail-effort-rating" data-value="2"' in detail.text
+    # The effort slider's thumb is seeded to the actual rating (not the unset default of
+    # 3) and the container isn't in its muted "unset" state.
+    assert 'class="effort-slider" id="detail-effort-rating"' in detail.text
+    assert 'class="effort-slider-input" min="1" max="5" step="1" value="2"' in detail.text
 
 
 def test_create_recipe_ratings_and_cook_time_default_to_none(client, engine):
@@ -256,7 +260,11 @@ def test_create_recipe_ratings_and_cook_time_default_to_none(client, engine):
     assert 'id="detail-taste-rating"' in detail.text
     assert 'id="detail-effort-rating"' in detail.text
     assert "filled" not in detail.text
-    assert 'class="segment active"' not in detail.text
+    # Unrated effort renders the slider in its muted "unset" state, thumb parked at the
+    # midpoint (3) rather than at any real rating, with the clear button hidden.
+    assert 'class="effort-slider unset" id="detail-effort-rating" data-value=""' in detail.text
+    assert 'class="effort-slider-input" min="1" max="5" step="1" value="3"' in detail.text
+    assert "Not rated" in detail.text
 
 
 def test_update_recipe_ratings_and_cook_time(client, engine):

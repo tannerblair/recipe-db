@@ -30,12 +30,21 @@
     </div>
     <div class="rating-row">
       <span class="rating-label">Effort</span>
-      <div class="segmented-control" id="detail-effort-rating" data-value="{{ recipe.effort_rating or '' }}">
-        <button type="button" class="segment{% if recipe.effort_rating == 1 %} active{% endif %}" data-value="1">Low</button>
-        <button type="button" class="segment{% if recipe.effort_rating == 2 %} active{% endif %}" data-value="2">Medium-Low</button>
-        <button type="button" class="segment{% if recipe.effort_rating == 3 %} active{% endif %}" data-value="3">Medium</button>
-        <button type="button" class="segment{% if recipe.effort_rating == 4 %} active{% endif %}" data-value="4">Medium-High</button>
-        <button type="button" class="segment{% if recipe.effort_rating == 5 %} active{% endif %}" data-value="5">High</button>
+      <div class="effort-slider{% if not recipe.effort_rating %} unset{% endif %}" id="detail-effort-rating" data-value="{{ recipe.effort_rating or '' }}">
+        <div class="effort-slider-track">
+          <input type="range" class="effort-slider-input" min="1" max="5" step="1" value="{{ recipe.effort_rating or 3 }}" aria-label="Effort">
+          <div class="effort-slider-dots" aria-hidden="true">
+            <span class="effort-slider-dot"></span>
+            <span class="effort-slider-dot"></span>
+            <span class="effort-slider-dot"></span>
+            <span class="effort-slider-dot"></span>
+            <span class="effort-slider-dot"></span>
+          </div>
+        </div>
+        <div class="effort-slider-footer">
+          <span class="range-value-label">{{ effort_label(recipe.effort_rating) or "Not rated" }}</span>
+          <button type="button" class="effort-slider-clear" {% if not recipe.effort_rating %}hidden{% endif %} aria-label="Clear effort rating">{{ icon("close", size=14) }}</button>
+        </div>
       </div>
     </div>
   </div>

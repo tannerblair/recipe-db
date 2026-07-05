@@ -659,7 +659,7 @@ select:focus {
 }
 
 /* ==========================================================================
-   Chips / segmented controls / toggles
+   Chips / sliders / toggles
    ========================================================================== */
 
 .tag-chips {
@@ -768,8 +768,7 @@ select:focus {
 }
 
 .view-toggle-btn,
-.scale-btn,
-.segment {
+.scale-btn {
   height: 36px;
   padding: 0 1rem;
   border-radius: var(--md-shape-sm);
@@ -781,24 +780,83 @@ select:focus {
 }
 
 .view-toggle-btn.active,
-.scale-btn.active,
-.segment.active {
+.scale-btn.active {
   background: var(--md-secondary-container);
   color: var(--md-on-secondary-container);
   border-color: transparent;
 }
 
-.segmented-control {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+/* Single-thumb 1-5 slider (effort rating), same visual family as the filter bar's
+   .dual-range but with one thumb. A native range input always has the thumb sitting
+   *somewhere*, so "unrated" is a separate visual state (.unset) layered on top rather
+   than an absence of a thumb. */
+.effort-slider {
+  max-width: 260px;
   margin: 0.35rem 0 1rem;
 }
 
-.segment {
-  height: 44px;
-  text-align: center;
+.effort-slider-track {
+  position: relative;
+  padding-top: 2px;
+}
+
+.effort-slider-input {
   width: 100%;
+  margin: 0;
+  accent-color: var(--md-primary);
+  transition: opacity 0.15s ease;
+}
+
+.effort-slider.unset .effort-slider-input {
+  opacity: 0.45;
+}
+
+.effort-slider-dots {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 9px;
+  margin-top: -3px;
+  pointer-events: none;
+}
+
+.effort-slider-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-outline-variant);
+}
+
+.effort-slider-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.range-value-label {
+  font-size: 0.8rem;
+  color: var(--md-on-surface-variant);
+}
+
+.effort-slider-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--md-shape-full);
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.effort-slider-clear:hover {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
 }
 
 .target-servings-label {
@@ -1275,11 +1333,11 @@ select:focus {
   flex-shrink: 0;
 }
 
-.rating-row:has(.segmented-control) {
+.rating-row:has(.effort-slider) {
   align-items: flex-start;
 }
 
-.rating-row .segmented-control {
+.rating-row .effort-slider {
   margin: 0;
   max-width: 260px;
 }

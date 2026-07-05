@@ -228,32 +228,57 @@ function setStarRating(container, value) {
   if (hiddenInput) hiddenInput.value = value == null ? "" : String(value);
 }
 
-// onChange follows the same contract as wireStarRating's: user clicks only.
-function wireSegmentedControl(containerId, onChange) {
+// A single-thumb 1-5 effort slider. The thumb always sits *somewhere* (there's no
+// "no thumb" state for a native range input), so "unset" is tracked separately via
+// container.dataset.value ("" when unrated) and an `.unset` class that mutes the track
+// until the user actually drags/taps it or a value is loaded in. "input" fires
+// continuously while dragging (live label only); "change" fires once on release/tap,
+// which is when the value is committed via onChange(nextValue, previousValue).
+function wireEffortSlider(containerId, onChange) {
   const container = document.getElementById(containerId);
   if (!container) return;
-  container.querySelectorAll(".segment").forEach((segment) => {
-    segment.addEventListener("click", () => {
-      const value = parseInt(segment.dataset.value, 10);
-      const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
-      const nextValue = current === value ? null : value;
-      setSegmentedControl(container, nextValue);
-      onChange?.(nextValue, current);
-    });
+  const input = container.querySelector(".effort-slider-input");
+  const clearBtn = container.querySelector(".effort-slider-clear");
+  if (!input) return;
+
+  input.addEventListener("input", () => {
+    container.classList.remove("unset");
+    updateEffortSliderLabel(container, parseInt(input.value, 10));
+  });
+
+  input.addEventListener("change", () => {
+    const value = parseInt(input.value, 10);
+    const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
+    setEffortSlider(container, value);
+    onChange?.(value, current);
+  });
+
+  clearBtn?.addEventListener("click", () => {
+    const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
+    setEffortSlider(container, null);
+    onChange?.(null, current);
   });
 }
 
-function setSegmentedControl(container, value) {
+function updateEffortSliderLabel(container, value) {
+  const label = container.querySelector(".range-value-label");
+  if (label) label.textContent = value == null ? "Not rated" : EFFORT_RANGE_LABELS[value] || value;
+}
+
+function setEffortSlider(container, value) {
+  const input = container.querySelector(".effort-slider-input");
+  const clearBtn = container.querySelector(".effort-slider-clear");
   container.dataset.value = value == null ? "" : String(value);
-  container.querySelectorAll(".segment").forEach((segment) => {
-    segment.classList.toggle("active", value != null && parseInt(segment.dataset.value, 10) === value);
-  });
+  container.classList.toggle("unset", value == null);
+  if (input) input.value = value == null ? "3" : String(value);
+  if (clearBtn) clearBtn.hidden = value == null;
+  updateEffortSliderLabel(container, value);
 }
 
 wireStarRating("f-overall-rating");
 wireStarRating("f-taste-rating");
 wireStarRating("filter-rating-stars");
-wireSegmentedControl("f-effort-rating");
+wireEffortSlider("f-effort-rating");
 
 function setDietChipState(chip, state) {
   chip.dataset.state = state;
@@ -285,7 +310,7 @@ function populateForm(data) {
   renderThumbnailPreview();
   setStarRating(document.getElementById("f-overall-rating"), data.overall_rating ?? null);
   setStarRating(document.getElementById("f-taste-rating"), data.taste_rating ?? null);
-  setSegmentedControl(document.getElementById("f-effort-rating"), data.effort_rating ?? null);
+  setEffortSlider(document.getElementById("f-effort-rating"), data.effort_rating ?? null);
 
   const dietsBySlug = new Map((data.diets || []).map((d) => [d.diet, d]));
   document.querySelectorAll("#f-diets .diet-chip").forEach((chip) => {
@@ -873,7 +898,7 @@ function showToast(message) {
 
 // --- recipe detail: inline rating/effort editing ---------------------------
 //
-// Tap-to-set/tap-to-clear stars and segmented control, same widgets as the edit
+// Tap-to-set/tap-to-clear stars and the effort slider, same widgets as the edit
 // form, but each change PATCHes straight to the server instead of waiting for a
 // form save. The endpoint takes all three current values at once, so every
 // change resends whatever the other two widgets currently hold. On failure the
@@ -891,7 +916,7 @@ function showToast(message) {
   const valueOf = (container) =>
     container && container.dataset.value ? parseInt(container.dataset.value, 10) : null;
 
-  async function saveRatings(changedContainer, previousValue, isSegmented) {
+  async function saveRatings(changedContainer, previousValue, isSlider) {
     const payload = {
       overall_rating: valueOf(overall),
       taste_rating: valueOf(taste),
@@ -910,8 +935,8 @@ function showToast(message) {
     }
     if (!ok) {
       showToast("Could not save rating.");
-      if (isSegmented) {
-        setSegmentedControl(changedContainer, previousValue);
+      if (isSlider) {
+        setEffortSlider(changedContainer, previousValue);
       } else {
         setStarRating(changedContainer, previousValue);
       }
@@ -922,7 +947,7 @@ function showToast(message) {
 
   wireStarRating("detail-overall-rating", (_value, previous) => saveRatings(overall, previous, false));
   wireStarRating("detail-taste-rating", (_value, previous) => saveRatings(taste, previous, false));
-  wireSegmentedControl("detail-effort-rating", (_value, previous) => saveRatings(effort, previous, true));
+  wireEffortSlider("detail-effort-rating", (_value, previous) => saveRatings(effort, previous, true));
 })();
 
 document.getElementById("add-to-shopping-btn")?.addEventListener("click", async () => {
