@@ -1077,3 +1077,13 @@ Owner asked for a shopping-list button that outputs the list in Markdown checkbo
 **Verify**
 - `node --check` clean; `pytest -q` green, 158 → 159 (render assertion for the new button).
 - Not verified live: the actual paste-into-Reminders round trip on an iPhone — the `- [ ] ` per-line convention is what Reminders parses, but the owner's paste is the real test.
+
+### Follow-up — Reminders ignores Markdown; ship a rich HTML list on the clipboard
+
+The owner tried M30 and the paste didn't split into reminders — but noticed copying a checklist from Apple Notes into Reminders does work, and correctly guessed Notes carries "magic sauce" the web copy lacked. Exactly right: the iOS pasteboard holds multiple representations, and Notes includes a rich HTML/RTF list structure — that structure, not any text convention, is what Reminders splits on. Markdown `- [ ] ` means nothing to it. Compounding it, over the app's plain-HTTP LAN origin the modern clipboard API isn't even available, so M30's copy went out via the manual-textarea modal: plain text only, by nature.
+
+The Reminders button now builds its item list synchronously from the rendered DOM (`.shopping-item:not(.checked)`, formatted to match `export_text()` exactly since the template renders the same `format_quantity` string) — synchronous because iOS only honors copy commands issued inside the original tap, and the old code awaited a fetch first. It then copies a real `<ul><li>` HTML flavor: `ClipboardItem` with both text/html and text/plain on secure contexts, and on the realistic LAN path the classic hidden-selectable-node + `document.execCommand("copy")` trick, which puts the HTML flavor on the pasteboard even on insecure origins. Old modal remains the last-resort fallback; the shopping page also gained the `#toast` div it never had, for the "Copied." confirmation. "Copy as text" is untouched.
+
+**Verify**
+- `node --check` clean; `pytest -q` green, 159 → 160 (toast-div render assertion).
+- The decisive test is the owner's: rebuild, tap, paste into Reminders — the HTML-list flavor is the same mechanism Notes uses, but Reminders' paste handling isn't documented, so if it still doesn't split, the next lever is matching Notes' RTF flavor instead.
