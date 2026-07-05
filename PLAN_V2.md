@@ -934,3 +934,51 @@ one of those isn't the same kind of disruptive and doesn't need the same treatme
   sessionStorage-survives-navigation mechanism carefully, but this is exactly the kind of fix that
   benefits from a quick real check given the previous fix in this area also needed one round of
   real-world correction.
+
+## Code-review batch — 12 findings executed via delegated subagents
+
+After M27, the owner asked for a whole-project review with a mandate to "improve structure,
+behavior, and parameters/performance, reduce total cost of ownership, leverage existing work."
+The full pass produced 12 ranked findings. All were executed by lower-tier delegated subagents
+(Sonnet/Haiku) with the orchestrator only partitioning work into non-conflicting file sets,
+verifying each batch, and committing. Landed as eight commits, `0574dc7`..`3e80fec`.
+
+**What changed:**
+- `0574dc7` — Export/import round-trips `diets` + `manual_position` (finding #1; the backup zip
+  previously dropped both on restore). Also a guard test asserting the export dict covers every
+  `Recipe` column so the next new column can't silently regress the backup path.
+- `cb88324` — `scan_photos` catches `anthropic.AnthropicError` (base class) so a missing API key
+  surfaces the friendly ScanError instead of a raw 500 (#4); `messages.parse` now passes
+  `output_config={"effort": "medium"}` — transcription doesn't need high effort (#8). Verified
+  supported in the installed SDK (anthropic 0.116.0) before adding.
+- `ed603fd` — Deleted `migrations/001_add_ratings_and_cook_time.py`, a strict subset of
+  `RECIPE_COLUMNS_ADDED_AFTER_INITIAL_RELEASE`; schema sync now lives solely in `app/db.py`'s
+  self-healing startup path (#6).
+- `6e2fda6` — Bookshelf's unfiled check is a `LIMIT 1` existence query instead of fetching every
+  unfiled recipe; the SQLite connect hook adds `PRAGMA busy_timeout=5000` next to WAL to avoid
+  "database is locked" with two phones writing (#9).
+- `dbde0ec` — `/photos/{name}` delegates to `images.resolve_photo_path()` (deleting main.py's
+  duplicate regex); `save_upload`/`crop_and_rotate` share a `_write_photo()` helper (#10). Pure
+  dedupe, locked in with new 404/path-traversal/output-shape tests.
+- `b8215db` — Blocking Claude + PIL calls in async endpoints wrapped in `run_in_threadpool` so a
+  30s+ scan no longer freezes every other request (#2); `create_recipe` is now flush + single
+  commit, so a mid-create failure can't leave an orphaned recipe row (#3).
+- `7362698` — Unreferenced `Tag` rows are garbage-collected on retag and recipe delete, so dead
+  chips stop rendering (#7); the thrice-repeated ingredient-lines+tag-names block is now
+  `_load_recipe_parts()` (#11); moving a recipe to another cookbook reassigns `manual_position`
+  via `_next_manual_position()` (#12).
+- `3e80fec` — Settings page gained a "Clean up unused photos" action: `referenced_photo_paths()`
+  extracted from `build_export`, and `POST /settings/cleanup-photos` deletes only unreferenced
+  plain files directly inside the photos dir (symlinks/out-of-dir skipped; a test proves a
+  `data.db` stand-in survives) (#5).
+
+**Deliberately not changed** (per the review's own judgment): diet filtering stays a Python-side
+post-filter (fine at household scale), the image downscale limits were already right, and no
+auth/CSRF was added (LAN-only single-user app — keep it off the public internet).
+
+**Verify**
+- `pytest -q` green: 124 → 144 passed across the batch (each package verified on its own test
+  files while agents ran in parallel, full suite between waves and before each commit).
+- Flagged for real-world checking by the owner: whether `effort: medium` dents scan transcription
+  quality on a real cookbook page (easy revert), and a first press of the cleanup button on the
+  real container reporting a plausible removal count.
