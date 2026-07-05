@@ -41,13 +41,17 @@ def prepare_for_api(file_bytes: bytes) -> bytes:
     return _downscale_and_encode(file_bytes)
 
 
-def save_upload(file_bytes: bytes) -> str:
-    encoded = _downscale_and_encode(file_bytes)
+def _write_photo(encoded: bytes) -> str:
     photos_dir = settings.data_dir / "photos"
     photos_dir.mkdir(parents=True, exist_ok=True)
     name = f"{uuid.uuid4()}.jpg"
     (photos_dir / name).write_bytes(encoded)
     return f"photos/{name}"
+
+
+def save_upload(file_bytes: bytes) -> str:
+    encoded = _downscale_and_encode(file_bytes)
+    return _write_photo(encoded)
 
 
 def resolve_photo_path(relative_path: str) -> Path:
@@ -94,8 +98,4 @@ def crop_and_rotate(
     image.save(buffer, format="JPEG", quality=JPEG_QUALITY)
     encoded = buffer.getvalue()
 
-    photos_dir = settings.data_dir / "photos"
-    photos_dir.mkdir(parents=True, exist_ok=True)
-    name = f"{uuid.uuid4()}.jpg"
-    (photos_dir / name).write_bytes(encoded)
-    return f"photos/{name}"
+    return _write_photo(encoded)

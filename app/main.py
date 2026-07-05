@@ -1,4 +1,3 @@
-import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -12,13 +11,11 @@ from . import db, models  # noqa: F401 -- models import registers tables on SQLM
 from .config import settings
 from .diets import DIET_LABELS
 from .icons import icon_svg
+from .images import resolve_photo_path
 from .routers import cookbooks, recipes, settings as settings_router, shopping
 from .units import format_quantity
 
 BASE_DIR = Path(__file__).resolve().parent
-PHOTO_NAME_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$"
-)
 
 
 def photo_url(relative_path: str) -> str:
@@ -96,9 +93,10 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
 
     @app.get("/photos/{name}")
     def get_photo(name: str) -> FileResponse:
-        if not PHOTO_NAME_RE.fullmatch(name):
+        try:
+            path = resolve_photo_path(f"photos/{name}")
+        except ValueError:
             raise HTTPException(status_code=404)
-        path = settings.data_dir / "photos" / name
         if not path.is_file():
             raise HTTPException(status_code=404)
         return FileResponse(path)
