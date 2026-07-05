@@ -1069,3 +1069,11 @@ The design wrinkle a slider introduces over buttons: the thumb always sits somew
 **Verify**
 - `node --check` clean; `pytest -q` green at 158 (two markup assertions updated from segment classes to slider state: seeded `value` + label for a rated recipe, `.unset` + "Not rated" for an unrated one).
 - Not verified live (no browser automation): drag/snap feel, the muted-unset → first-drag transition, and clear-button behavior on a phone — owner rebuild + tap-through is the real test, same as M29.
+
+## M30 — Shopping list: "Copy for Apple Reminders"
+
+Owner asked for a shopping-list button that outputs the list in Markdown checkbox form (`- [ ] item — qty`), which Apple Reminders turns into one reminder per line on paste. Executed by a delegated Sonnet subagent (commit `35cc98a`). Landed as a pure client-side variant of the existing "Copy as text" flow: the copy logic was refactored into a shared prefix-aware helper (`copyShoppingList(prefix)`) fetching the same server-rendered `/api/shopping-list/text` (unchecked items only, same ordering/format), so both buttons share one code path including the clipboard-attempt-then-modal-fallback shape that exists because clipboard APIs are unreliable on insecure LAN origins. New `#copy-reminders-btn` sits beside the old button in `.shopping-actions`.
+
+**Verify**
+- `node --check` clean; `pytest -q` green, 158 → 159 (render assertion for the new button).
+- Not verified live: the actual paste-into-Reminders round trip on an iPhone — the `- [ ] ` per-line convention is what Reminders parses, but the owner's paste is the real test.
