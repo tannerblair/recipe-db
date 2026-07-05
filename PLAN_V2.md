@@ -982,3 +982,45 @@ auth/CSRF was added (LAN-only single-user app — keep it off the public interne
 - Flagged for real-world checking by the owner: whether `effort: medium` dents scan transcription
   quality on a real cookbook page (easy revert), and a first press of the cleanup button on the
   real container reporting a plausible removal count.
+
+## M28 — Scan guesses dietary restrictions and suggests curated tags
+
+Owner asked for the scan feature to make a best guess at dietary restrictions and suggest tags,
+supplying a four-category tag taxonomy (meal type; time/equipment/technique; cuisine & flavor;
+occasion & season) and inviting additions. Executed by a delegated Sonnet subagent, same
+orchestration pattern as the code-review batch. Along the way a latent bug surfaced: `populateForm`
+read `data.tags` while the scan result carried `suggested_tags`, so the 1–3 free-form tags Claude
+was already suggesting since M3-era scanning never actually reached the review form — the new
+wiring is the first time tag suggestions are visible to the user at all.
+
+**What changed:**
+- New `app/tags.py` — `TAG_VOCABULARY`, four categories as the single source of truth (mirroring
+  `app/diets.py`): meal type (Breakfast … Cocktail, plus Appetizer/Side Dish added beyond the
+  owner's list), time & technique (Under 30 Minutes, No-Cook, One-Pot, Sheet-Pan, Slow-Cooker,
+  Instant-Pot, Air-Fryer, Grill, Make-Ahead), cuisine & flavor (owner's list plus Indian and
+  American), occasion & season (all four seasons, Holiday, Meal Prep, Entertaining, Date Night,
+  Kid-Friendly). Combined entries from the owner's draft were split into one-name-per-tag
+  ("One-Pot or Sheet-Pan" → two tags; "Holiday or Thanksgiving" → Holiday).
+- `ParsedRecipe.diets` (new `ParsedDiet` schema) uses the exact `[{"diet": slug, "modified": bool}]`
+  shape the form chips and `_clean_diets` already handle, so no new JS and no new server
+  validation were needed — the guesses flow into the existing 3-state diet chips on the review
+  form.
+- `EXTRACTION_PROMPT` is now built by `_build_extraction_prompt(existing_tags)`: tags must come
+  ONLY from the rendered vocabulary or the user's existing tags (2–6, clearly supported by the
+  page, never invented); diets are conservative — included only when the printed ingredients
+  clearly support compatibility (allergy-adjacent claims; omit when uncertain), `modified: true`
+  only when the page itself prints a substitution note, vegan implies vegetarian + dairy-free.
+- The scan endpoint now fetches existing `Tag` names and passes them through `run_in_threadpool`
+  to `scan_photos`, so suggestions prefer the household's established tag names over
+  near-duplicates. The existing-tags prompt line dedupes case-insensitively against the
+  vocabulary.
+- `populateForm` fills `#f-tags` from `data.tags || data.suggested_tags` — the one-line fix for
+  the latent bug above.
+
+**Verify**
+- `node --check app/static/app.js` clean; `pytest -q` green, 144 → 149 (new tests: diets+tags in
+  the scan JSON response, existing-tags line present/absent in the outgoing prompt, vocabulary
+  rendered into the prompt, and DB tag names flowing route → scan_photos).
+- Not verified live: actual guess quality on a real cookbook page (diet conservatism and tag
+  pickiness are prompt-enforced only) — worth watching the first few real scans, same as any
+  prompt change; the owner reviews every guess on the form before saving either way.
