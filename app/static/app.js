@@ -997,11 +997,10 @@ document.getElementById("copy-text-btn")?.addEventListener("click", () => copySh
 
 // --- shopping list: "Copy for Apple Reminders" ------------------------------
 //
-// Apple Reminders only splits a pasted checklist into individual reminders
-// when the pasteboard carries a rich HTML/RTF list structure, the way Apple
-// Notes puts one there when you copy a checklist out of it -- plain
-// "- [ ] " lines are just text to Reminders, not Markdown. We build the same
-// <ul><li> shape ourselves and put it on the clipboard alongside plain text.
+// iOS splits multi-line PLAIN text pasted into a reminder title into
+// separate reminders -- but only if the clipboard carries nothing rich
+// (no HTML/RTF flavor) and the lines are bare. So this path copies plain
+// "name — qty" lines only: no "- [ ] " prefix, no text/html flavor, ever.
 //
 // The item list is read straight from the rendered DOM (no fetch) and the
 // copy itself runs synchronously inside the click handler, because iOS
@@ -1019,12 +1018,6 @@ function collectUncheckedShoppingItems() {
     });
 }
 
-function escapeHtmlForClipboard(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
-}
-
 function remindersFallbackToModal(plainText) {
   const modal = document.getElementById("copy-modal");
   const textarea = document.getElementById("copy-textarea");
@@ -1035,23 +1028,21 @@ function remindersFallbackToModal(plainText) {
 }
 
 // Path B: the realistic LAN path -- plain HTTP means an insecure context, so
-// navigator.clipboard is typically unavailable. Put a real <ul><li> node in
-// the document (off-screen but selectable -- display:none nodes can't be
-// selected), select its contents, and let execCommand("copy") capture the
-// rendered HTML flavor, same as copying a checklist out of Apple Notes.
-function copyForRemindersLegacy(listHtml, plainText) {
-  const container = document.createElement("div");
-  container.innerHTML = listHtml;
-  container.style.position = "fixed";
-  container.style.top = "0";
-  container.style.left = "-9999px";
-  document.body.appendChild(container);
+// navigator.clipboard is typically unavailable. Use a hidden <textarea>
+// (position fixed off-screen, not display:none -- that can't be selected),
+// select its contents, and let execCommand("copy") capture it. A textarea
+// selection only ever yields the plain-text flavor, unlike a contenteditable
+// node, which is exactly what keeps Reminders' line-split behavior intact.
+function copyForRemindersLegacy(plainText) {
+  const textarea = document.createElement("textarea");
+  textarea.value = plainText;
+  textarea.style.position = "fixed";
+  textarea.style.top = "0";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
 
-  const range = document.createRange();
-  range.selectNodeContents(container);
-  const selection = window.getSelection();
-  selection.removeAllRanges();
-  selection.addRange(range);
+  textarea.focus();
+  textarea.select();
 
   let copied = false;
   try {
@@ -1060,8 +1051,7 @@ function copyForRemindersLegacy(listHtml, plainText) {
     copied = false;
   }
 
-  selection.removeAllRanges();
-  document.body.removeChild(container);
+  document.body.removeChild(textarea);
 
   if (copied) {
     showToast("Copied.");
@@ -1072,26 +1062,20 @@ function copyForRemindersLegacy(listHtml, plainText) {
 
 function copyForReminders() {
   const items = collectUncheckedShoppingItems();
-  const plainText = items.map((line) => `- [ ] ${line}`).join("\n");
-  const listHtml = `<ul>${items
-    .map((line) => `<li>${escapeHtmlForClipboard(line)}</li>`)
-    .join("")}</ul>`;
+  const plainText = items.join("\n");
 
   // Path A: secure contexts (e.g. if this is ever served over HTTPS) can
-  // write both flavors directly via the async Clipboard API.
-  if (window.isSecureContext && navigator.clipboard?.write && window.ClipboardItem) {
-    const clipboardItem = new ClipboardItem({
-      "text/html": new Blob([listHtml], { type: "text/html" }),
-      "text/plain": new Blob([plainText], { type: "text/plain" }),
-    });
+  // write plain text directly via the async Clipboard API. writeText is
+  // plain-only, which is exactly what we want here.
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
     navigator.clipboard
-      .write([clipboardItem])
+      .writeText(plainText)
       .then(() => showToast("Copied."))
-      .catch(() => copyForRemindersLegacy(listHtml, plainText));
+      .catch(() => copyForRemindersLegacy(plainText));
     return;
   }
 
-  copyForRemindersLegacy(listHtml, plainText);
+  copyForRemindersLegacy(plainText);
 }
 
 document.getElementById("copy-reminders-btn")?.addEventListener("click", copyForReminders);
