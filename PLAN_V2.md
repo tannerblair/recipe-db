@@ -1059,3 +1059,13 @@ Owner asked for overall rating, taste, and effort to be changeable without openi
 **Verify**
 - `node --check` clean; `pytest -q` green, 154 → 158 (PATCH happy path, null-clears, out-of-range-persists-nothing, 404; plus the unrated-recipe-renders-all-three-widgets regression — two older tests updated in place since they asserted the old read-only `★★★★☆` markup).
 - Not verified live (no browser automation here, as usual): the actual tap → toast → persist loop and the revert-on-failure path on a phone; the owner needs a container rebuild to see it, and the M-cache-busting from the salsa follow-up means the fresh app.js arrives without cache tricks.
+
+### Follow-up — effort control redesigned as a 5-setpoint slider
+
+After trying M29 live, the owner found the 5-button segmented effort control bulky next to the inline star ratings and asked for a slider with 5 setpoints. Applied in both places the control appeared — the shared recipe form partial and the detail page — since keeping two different effort widgets would have been worse than either; the filter bar's dual-range effort slider (M26) was left alone, and the new single-thumb control visually rhymes with it. Executed by a delegated Sonnet subagent.
+
+The design wrinkle a slider introduces over buttons: the thumb always sits somewhere, so "not rated" became an explicit state — `.unset` class muting the track with the thumb parked at 3, a "Not rated" label, and an icon clear button (rendered only when a value is set) as the way back to unrated. The old `data-value` container contract ("" or "1".."5") and the `onChange(next, prev)` commit-on-release semantics were preserved exactly, so `populateForm`/`serializeForm`/the detail page's PATCH wiring needed only function-name swaps (`wireSegmentedControl`/`setSegmentedControl` deleted after grep confirmed no other consumers; the `.segment` CSS rules removed the same way, with `.view-toggle-btn`/`.scale-btn` verified unrelated and kept). Five setpoint dots are plain CSS under the native range input (datalist tick rendering is too inconsistent across browsers); `accent-color` keeps the MD3 primary without custom track redraws.
+
+**Verify**
+- `node --check` clean; `pytest -q` green at 158 (two markup assertions updated from segment classes to slider state: seeded `value` + label for a rated recipe, `.unset` + "Not rated" for an unrated one).
+- Not verified live (no browser automation): drag/snap feel, the muted-unset → first-drag transition, and clear-button behavior on a phone — owner rebuild + tap-through is the real test, same as M29.
