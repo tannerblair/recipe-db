@@ -1275,6 +1275,19 @@ select:focus {
   flex-shrink: 0;
 }
 
+.rating-row:has(.segmented-control) {
+  align-items: flex-start;
+}
+
+.rating-row .segmented-control {
+  margin: 0;
+  max-width: 260px;
+}
+
+.rating-row .star-rating {
+  margin-top: 0;
+}
+
 .stars {
   color: var(--md-primary);
   font-size: 1.1rem;

@@ -197,17 +197,22 @@ function renderThumbnailPreview() {
   wrapper.appendChild(img);
 }
 
-function wireStarRating(containerId) {
+// onChange, if given, fires only on a user click (not when setStarRating is called
+// programmatically elsewhere, e.g. populateForm or a caller reverting a failed save) --
+// it's called as onChange(nextValue, previousValue).
+function wireStarRating(containerId, onChange) {
   const container = document.getElementById(containerId);
   if (!container) return;
   container.querySelectorAll(".star").forEach((star) => {
     star.addEventListener("click", () => {
       const value = parseInt(star.dataset.star, 10);
       const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
-      setStarRating(container, current === value ? null : value);
+      const nextValue = current === value ? null : value;
+      setStarRating(container, nextValue);
       if (container.classList.contains("auto-submit")) {
         container.closest("form")?.requestSubmit();
       }
+      onChange?.(nextValue, current);
     });
   });
 }
@@ -223,14 +228,17 @@ function setStarRating(container, value) {
   if (hiddenInput) hiddenInput.value = value == null ? "" : String(value);
 }
 
-function wireSegmentedControl(containerId) {
+// onChange follows the same contract as wireStarRating's: user clicks only.
+function wireSegmentedControl(containerId, onChange) {
   const container = document.getElementById(containerId);
   if (!container) return;
   container.querySelectorAll(".segment").forEach((segment) => {
     segment.addEventListener("click", () => {
       const value = parseInt(segment.dataset.value, 10);
       const current = container.dataset.value ? parseInt(container.dataset.value, 10) : null;
-      setSegmentedControl(container, current === value ? null : value);
+      const nextValue = current === value ? null : value;
+      setSegmentedControl(container, nextValue);
+      onChange?.(nextValue, current);
     });
   });
 }
@@ -862,6 +870,60 @@ function showToast(message) {
   toast.classList.remove("hidden");
   setTimeout(() => toast.classList.add("hidden"), 2000);
 }
+
+// --- recipe detail: inline rating/effort editing ---------------------------
+//
+// Tap-to-set/tap-to-clear stars and segmented control, same widgets as the edit
+// form, but each change PATCHes straight to the server instead of waiting for a
+// form save. The endpoint takes all three current values at once, so every
+// change resends whatever the other two widgets currently hold. On failure the
+// widget that was touched is reverted to its previous value.
+(function wireDetailRatings() {
+  const overall = document.getElementById("detail-overall-rating");
+  const taste = document.getElementById("detail-taste-rating");
+  const effort = document.getElementById("detail-effort-rating");
+  if (!overall && !taste && !effort) return;
+
+  const ratingsRoot = (overall || taste || effort).closest(".ratings-display");
+  const recipeId = ratingsRoot?.dataset.recipeId;
+  if (!recipeId) return;
+
+  const valueOf = (container) =>
+    container && container.dataset.value ? parseInt(container.dataset.value, 10) : null;
+
+  async function saveRatings(changedContainer, previousValue, isSegmented) {
+    const payload = {
+      overall_rating: valueOf(overall),
+      taste_rating: valueOf(taste),
+      effort_rating: valueOf(effort),
+    };
+    let ok = false;
+    try {
+      const resp = await fetch(`/api/recipes/${recipeId}/ratings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      ok = resp.ok;
+    } catch (err) {
+      ok = false;
+    }
+    if (!ok) {
+      showToast("Could not save rating.");
+      if (isSegmented) {
+        setSegmentedControl(changedContainer, previousValue);
+      } else {
+        setStarRating(changedContainer, previousValue);
+      }
+      return;
+    }
+    showToast("Saved.");
+  }
+
+  wireStarRating("detail-overall-rating", (_value, previous) => saveRatings(overall, previous, false));
+  wireStarRating("detail-taste-rating", (_value, previous) => saveRatings(taste, previous, false));
+  wireSegmentedControl("detail-effort-rating", (_value, previous) => saveRatings(effort, previous, true));
+})();
 
 document.getElementById("add-to-shopping-btn")?.addEventListener("click", async () => {
   const detailRoot = document.getElementById("recipe-detail");

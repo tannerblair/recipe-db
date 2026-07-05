@@ -230,7 +230,11 @@ def test_create_recipe_with_ratings_and_cook_time(client, engine):
     detail = client.get(f"/recipes/{recipe_id}")
     assert "40 min" in detail.text
     assert "Medium-Low" in detail.text
-    assert "★★★★★" in detail.text or "★★★★☆" in detail.text
+    # Ratings now render as the inline-editable star/segmented widgets (pre-filled
+    # server-side) rather than the old read-only star_display() glyph string.
+    assert 'id="detail-overall-rating" data-value="5"' in detail.text
+    assert 'id="detail-taste-rating" data-value="4"' in detail.text
+    assert 'id="detail-effort-rating" data-value="2"' in detail.text
 
 
 def test_create_recipe_ratings_and_cook_time_default_to_none(client, engine):
@@ -245,7 +249,14 @@ def test_create_recipe_ratings_and_cook_time_default_to_none(client, engine):
         assert recipe.effort_rating is None
 
     detail = client.get(f"/recipes/{recipe_id}")
-    assert "ratings-display" not in detail.text
+    # An unrated recipe must still render all three inline-editable widgets (they used
+    # to be hidden entirely by an `{% if %}` around the whole ratings block) so it can
+    # be rated in place without opening the edit form.
+    assert 'id="detail-overall-rating"' in detail.text
+    assert 'id="detail-taste-rating"' in detail.text
+    assert 'id="detail-effort-rating"' in detail.text
+    assert "filled" not in detail.text
+    assert 'class="segment active"' not in detail.text
 
 
 def test_update_recipe_ratings_and_cook_time(client, engine):
@@ -363,6 +374,75 @@ def test_update_recipe_via_api(client, engine):
 
 def test_update_recipe_404(client):
     resp = client.put("/api/recipes/999", json=RECIPE_PAYLOAD)
+    assert resp.status_code == 404
+
+
+def test_patch_recipe_ratings_sets_all_three(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    patch_resp = client.patch(
+        f"/api/recipes/{recipe_id}/ratings",
+        json={"overall_rating": 4, "taste_rating": 5, "effort_rating": 2},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json() == {
+        "id": recipe_id,
+        "overall_rating": 4,
+        "taste_rating": 5,
+        "effort_rating": 2,
+    }
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.overall_rating == 4
+        assert recipe.taste_rating == 5
+        assert recipe.effort_rating == 2
+
+
+def test_patch_recipe_ratings_with_nulls_clears_them(client, engine):
+    payload = dict(RECIPE_PAYLOAD)
+    payload["overall_rating"] = 3
+    payload["taste_rating"] = 3
+    payload["effort_rating"] = 3
+    resp = client.post("/api/recipes", json=payload)
+    recipe_id = resp.json()["id"]
+
+    patch_resp = client.patch(
+        f"/api/recipes/{recipe_id}/ratings",
+        json={"overall_rating": None, "taste_rating": None, "effort_rating": None},
+    )
+    assert patch_resp.status_code == 200
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.overall_rating is None
+        assert recipe.taste_rating is None
+        assert recipe.effort_rating is None
+
+
+def test_patch_recipe_ratings_out_of_range_422s_and_persists_nothing(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    patch_resp = client.patch(
+        f"/api/recipes/{recipe_id}/ratings",
+        json={"overall_rating": 6, "taste_rating": 3, "effort_rating": 3},
+    )
+    assert patch_resp.status_code == 422
+
+    with Session(engine) as verify_session:
+        recipe = verify_session.get(Recipe, recipe_id)
+        assert recipe.overall_rating is None
+        assert recipe.taste_rating is None
+        assert recipe.effort_rating is None
+
+
+def test_patch_recipe_ratings_404(client):
+    resp = client.patch(
+        "/api/recipes/999/ratings",
+        json={"overall_rating": 3, "taste_rating": 3, "effort_rating": 3},
+    )
     assert resp.status_code == 404
 
 

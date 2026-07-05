@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func
 from sqlmodel import Session, select
 
@@ -45,6 +45,12 @@ class RecipeIn(BaseModel):
     taste_rating: int | None = None
     effort_rating: int | None = None
     diets: list[DietIn] = []
+
+
+class RecipeRatingsIn(BaseModel):
+    overall_rating: int | None = Field(default=None, ge=1, le=5)
+    taste_rating: int | None = Field(default=None, ge=1, le=5)
+    effort_rating: int | None = Field(default=None, ge=1, le=5)
 
 
 class CropRequest(BaseModel):
@@ -489,6 +495,27 @@ def update_recipe(
     _sync_tags(session, recipe_id, payload.tags)
     session.commit()
     return {"id": recipe.id}
+
+
+@router.patch("/api/recipes/{recipe_id}/ratings")
+def update_recipe_ratings(
+    recipe_id: int, payload: RecipeRatingsIn, session: Session = Depends(get_session)
+):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+
+    recipe.overall_rating = payload.overall_rating
+    recipe.taste_rating = payload.taste_rating
+    recipe.effort_rating = payload.effort_rating
+    session.add(recipe)
+    session.commit()
+    return {
+        "id": recipe.id,
+        "overall_rating": recipe.overall_rating,
+        "taste_rating": recipe.taste_rating,
+        "effort_rating": recipe.effort_rating,
+    }
 
 
 @router.post("/api/photos/upload")

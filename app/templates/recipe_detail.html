@@ -11,19 +11,34 @@
     {% if recipe.cook_time_minutes %}· {{ format_cook_time(recipe.cook_time_minutes) }}{% endif %}
   </p>
 
-  {% if recipe.overall_rating or recipe.taste_rating or recipe.effort_rating %}
-  <div class="ratings-display">
-    {% if recipe.overall_rating %}
-    <div class="rating-row"><span class="rating-label">Overall</span><span class="stars">{{ star_display(recipe.overall_rating) }}</span></div>
-    {% endif %}
-    {% if recipe.taste_rating %}
-    <div class="rating-row"><span class="rating-label">Taste</span><span class="stars">{{ star_display(recipe.taste_rating) }}</span></div>
-    {% endif %}
-    {% if recipe.effort_rating %}
-    <div class="rating-row"><span class="rating-label">Effort</span><span class="effort-label">{{ effort_label(recipe.effort_rating) }}</span></div>
-    {% endif %}
+  <div class="ratings-display" data-recipe-id="{{ recipe.id }}">
+    <div class="rating-row">
+      <span class="rating-label">Overall</span>
+      <div class="star-rating" id="detail-overall-rating" data-value="{{ recipe.overall_rating or '' }}">
+        {% for i in range(1, 6) %}
+        <button type="button" class="star{% if recipe.overall_rating and i <= recipe.overall_rating %} filled{% endif %}" data-star="{{ i }}">★</button>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="rating-row">
+      <span class="rating-label">Taste</span>
+      <div class="star-rating" id="detail-taste-rating" data-value="{{ recipe.taste_rating or '' }}">
+        {% for i in range(1, 6) %}
+        <button type="button" class="star{% if recipe.taste_rating and i <= recipe.taste_rating %} filled{% endif %}" data-star="{{ i }}">★</button>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="rating-row">
+      <span class="rating-label">Effort</span>
+      <div class="segmented-control" id="detail-effort-rating" data-value="{{ recipe.effort_rating or '' }}">
+        <button type="button" class="segment{% if recipe.effort_rating == 1 %} active{% endif %}" data-value="1">Low</button>
+        <button type="button" class="segment{% if recipe.effort_rating == 2 %} active{% endif %}" data-value="2">Medium-Low</button>
+        <button type="button" class="segment{% if recipe.effort_rating == 3 %} active{% endif %}" data-value="3">Medium</button>
+        <button type="button" class="segment{% if recipe.effort_rating == 4 %} active{% endif %}" data-value="4">Medium-High</button>
+        <button type="button" class="segment{% if recipe.effort_rating == 5 %} active{% endif %}" data-value="5">High</button>
+      </div>
+    </div>
   </div>
-  {% endif %}
 
   {% if recipe.diets %}
   <div class="diet-badges">
