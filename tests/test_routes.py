@@ -370,6 +370,13 @@ def test_delete_recipe_cascades_ingredients_and_tags(client, engine):
     resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
     recipe_id = resp.json()["id"]
 
+    # A second recipe also carries the "soup" tag, so we can tell a still-referenced
+    # tag surviving apart from an orphaned one being garbage collected.
+    other_payload = dict(RECIPE_PAYLOAD)
+    other_payload["title"] = "Other Soup"
+    other_payload["tags"] = ["soup"]
+    client.post("/api/recipes", json=other_payload)
+
     delete_resp = client.post(f"/recipes/{recipe_id}/delete", follow_redirects=False)
     assert delete_resp.status_code == 303
     assert delete_resp.headers["location"] == "/"
@@ -388,8 +395,42 @@ def test_delete_recipe_cascades_ingredients_and_tags(client, engine):
             ).all()
             == []
         )
-        # Tags themselves are not deleted, only the recipe's link to them.
+        # "soup" is still referenced by the other recipe, so it survives.
         assert verify_session.exec(select(Tag).where(Tag.name == "soup")).first() is not None
+        # "weeknight" was only used by the deleted recipe, so it's garbage collected.
+        assert verify_session.exec(select(Tag).where(Tag.name == "weeknight")).first() is None
+
+
+def test_delete_recipe_removes_orphaned_tag_from_filter_chips(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    recipes_page = client.get("/recipes")
+    assert "weeknight" in recipes_page.text
+
+    client.post(f"/recipes/{recipe_id}/delete", follow_redirects=False)
+
+    with Session(engine) as verify_session:
+        assert verify_session.exec(select(Tag).where(Tag.name == "weeknight")).first() is None
+
+    recipes_page = client.get("/recipes")
+    assert "weeknight" not in recipes_page.text
+
+
+def test_update_recipe_gcs_tag_dropped_by_retag(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+
+    updated_payload = dict(RECIPE_PAYLOAD)
+    updated_payload["tags"] = ["soup"]
+    put_resp = client.put(f"/api/recipes/{recipe_id}", json=updated_payload)
+    assert put_resp.status_code == 200
+
+    with Session(engine) as verify_session:
+        # "soup" is still used by the recipe.
+        assert verify_session.exec(select(Tag).where(Tag.name == "soup")).first() is not None
+        # "weeknight" was dropped from the recipe's tags and used nowhere else now.
+        assert verify_session.exec(select(Tag).where(Tag.name == "weeknight")).first() is None
 
 
 def test_delete_recipe_404(client):
@@ -698,6 +739,51 @@ def test_cookbook_detail_manual_sort_and_move(client):
     )
     assert noop_resp.status_code == 303
     _ = first_id  # keep reference for clarity; ordering already asserted above
+
+
+def test_update_recipe_moving_cookbook_gets_next_manual_position(client, engine):
+    source_id = _create_cookbook(client, "Source Cookbook")
+    dest_id = _create_cookbook(client, "Destination Cookbook")
+
+    # Destination already has two recipes occupying manual positions 1 and 2.
+    _create_recipe(client, title="Dest First", cookbook_id=dest_id)
+    _create_recipe(client, title="Dest Second", cookbook_id=dest_id)
+
+    moving_id = _create_recipe(client, title="Moving Recipe", cookbook_id=source_id)
+
+    payload = dict(RECIPE_PAYLOAD)
+    payload["title"] = "Moving Recipe"
+    payload["cookbook_id"] = dest_id
+    put_resp = client.put(f"/api/recipes/{moving_id}", json=payload)
+    assert put_resp.status_code == 200
+
+    with Session(engine) as verify_session:
+        moved = verify_session.get(Recipe, moving_id)
+        assert moved.cookbook_id == dest_id
+        assert moved.manual_position == 3
+
+        dest_recipes = verify_session.exec(
+            select(Recipe).where(Recipe.cookbook_id == dest_id)
+        ).all()
+        positions = [r.manual_position for r in dest_recipes]
+        assert len(positions) == len(set(positions)), "manual_position collided in destination"
+
+
+def test_update_recipe_same_cookbook_keeps_manual_position(client, engine):
+    cookbook_id = _create_cookbook(client, "Stable Cookbook")
+    recipe_id = _create_recipe(client, title="Stays Put", cookbook_id=cookbook_id)
+
+    with Session(engine) as verify_session:
+        original_position = verify_session.get(Recipe, recipe_id).manual_position
+
+    payload = dict(RECIPE_PAYLOAD)
+    payload["title"] = "Stays Put"
+    payload["cookbook_id"] = cookbook_id
+    put_resp = client.put(f"/api/recipes/{recipe_id}", json=payload)
+    assert put_resp.status_code == 200
+
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, recipe_id).manual_position == original_position
 
 
 def test_cookbook_detail_shows_overall_rating(client):

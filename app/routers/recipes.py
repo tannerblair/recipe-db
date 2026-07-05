@@ -55,6 +55,11 @@ class CropRequest(BaseModel):
     target_id: int | None = None
 
 
+def _gc_unreferenced_tags(session: Session) -> None:
+    referenced = select(RecipeTag.tag_id).distinct()
+    session.exec(delete(Tag).where(Tag.id.not_in(referenced)))
+
+
 def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
     session.exec(delete(RecipeTag).where(RecipeTag.recipe_id == recipe_id))
     seen: set[str] = set()
@@ -69,6 +74,8 @@ def _sync_tags(session: Session, recipe_id: int, tag_names: list[str]) -> None:
             session.add(tag)
             session.flush()
         session.add(RecipeTag(recipe_id=recipe_id, tag_id=tag.id))
+    session.flush()
+    _gc_unreferenced_tags(session)
 
 
 def _clean_diets(diets: list[DietIn]) -> list[dict]:
@@ -93,6 +100,20 @@ def _next_manual_position(session: Session, cookbook_id: int | None) -> int:
         select(func.max(Recipe.manual_position)).where(Recipe.cookbook_id == cookbook_id)
     ).first()
     return (current_max or 0) + 1
+
+
+def _load_recipe_parts(session: Session, recipe_id: int):
+    ingredient_lines = session.exec(
+        select(IngredientLine)
+        .where(IngredientLine.recipe_id == recipe_id)
+        .order_by(IngredientLine.position)
+    ).all()
+    tag_names = session.exec(
+        select(Tag.name)
+        .join(RecipeTag, RecipeTag.tag_id == Tag.id)
+        .where(RecipeTag.recipe_id == recipe_id)
+    ).all()
+    return ingredient_lines, tag_names
 
 
 def _parse_optional_int(value: str | None) -> int | None:
@@ -297,16 +318,7 @@ def recipe_detail(
     if recipe is None:
         raise HTTPException(status_code=404)
     cookbook = session.get(Cookbook, recipe.cookbook_id) if recipe.cookbook_id else None
-    ingredient_lines = session.exec(
-        select(IngredientLine)
-        .where(IngredientLine.recipe_id == recipe_id)
-        .order_by(IngredientLine.position)
-    ).all()
-    tag_names = session.exec(
-        select(Tag.name)
-        .join(RecipeTag, RecipeTag.tag_id == Tag.id)
-        .where(RecipeTag.recipe_id == recipe_id)
-    ).all()
+    ingredient_lines, tag_names = _load_recipe_parts(session, recipe_id)
     return request.app.state.templates.TemplateResponse(
         request,
         "recipe_detail.html",
@@ -326,11 +338,7 @@ def cooking_mode(
     recipe = session.get(Recipe, recipe_id)
     if recipe is None:
         raise HTTPException(status_code=404)
-    ingredient_lines = session.exec(
-        select(IngredientLine)
-        .where(IngredientLine.recipe_id == recipe_id)
-        .order_by(IngredientLine.position)
-    ).all()
+    ingredient_lines, _ = _load_recipe_parts(session, recipe_id)
     return request.app.state.templates.TemplateResponse(
         request,
         "cooking_mode.html",
@@ -346,16 +354,7 @@ def edit_recipe_form(
     if recipe is None:
         raise HTTPException(status_code=404)
     cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
-    ingredient_lines = session.exec(
-        select(IngredientLine)
-        .where(IngredientLine.recipe_id == recipe_id)
-        .order_by(IngredientLine.position)
-    ).all()
-    tag_names = session.exec(
-        select(Tag.name)
-        .join(RecipeTag, RecipeTag.tag_id == Tag.id)
-        .where(RecipeTag.recipe_id == recipe_id)
-    ).all()
+    ingredient_lines, tag_names = _load_recipe_parts(session, recipe_id)
     initial = {
         "id": recipe.id,
         "title": recipe.title,
@@ -461,6 +460,8 @@ def update_recipe(
     recipe.servings = payload.servings
     recipe.page_number = payload.page_number
     recipe.cook_time_minutes = payload.cook_time_minutes
+    if payload.cookbook_id != recipe.cookbook_id:
+        recipe.manual_position = _next_manual_position(session, payload.cookbook_id)
     recipe.cookbook_id = payload.cookbook_id
     recipe.notes = payload.notes
     recipe.steps = payload.steps
@@ -532,6 +533,8 @@ def delete_recipe(recipe_id: int, session: Session = Depends(get_session)):
     session.exec(delete(IngredientLine).where(IngredientLine.recipe_id == recipe_id))
     session.exec(delete(RecipeTag).where(RecipeTag.recipe_id == recipe_id))
     session.delete(recipe)
+    session.flush()
+    _gc_unreferenced_tags(session)
     session.commit()
     return RedirectResponse(url="/", status_code=303)
 
