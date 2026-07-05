@@ -156,6 +156,40 @@ def test_scan_photos_prompt_includes_tag_vocabulary(monkeypatch):
     assert TAG_VOCABULARY["Meal type"][0] in prompt_text
 
 
+def test_scan_photos_prompt_frames_tags_as_classification(monkeypatch):
+    fake_response = SimpleNamespace(stop_reason="end_turn", parsed_output=FAKE_PARSED)
+    captured = {}
+
+    def fake_parse(**kwargs):
+        captured.update(kwargs)
+        return fake_response
+
+    monkeypatch.setattr(claude._client.messages, "parse", fake_parse)
+
+    claude.scan_photos([_make_jpeg_bytes()])
+
+    prompt_text = _captured_prompt_text(captured)
+    assert "classification, not transcription" in prompt_text
+    assert "does not need to appear anywhere on" in prompt_text
+
+
+def test_scan_photos_prompt_scopes_do_not_guess_to_transcribed_fields(monkeypatch):
+    fake_response = SimpleNamespace(stop_reason="end_turn", parsed_output=FAKE_PARSED)
+    captured = {}
+
+    def fake_parse(**kwargs):
+        captured.update(kwargs)
+        return fake_response
+
+    monkeypatch.setattr(claude._client.messages, "parse", fake_parse)
+
+    claude.scan_photos([_make_jpeg_bytes()])
+
+    prompt_text = _captured_prompt_text(captured)
+    assert "Do not guess transcribed values" in prompt_text
+    assert "suggested_tags` and `diets` are\n  judgment calls" in prompt_text
+
+
 # --- route tests for POST /api/scan ----------------------------------------
 
 

@@ -1024,3 +1024,13 @@ wiring is the first time tag suggestions are visible to the user at all.
 - Not verified live: actual guess quality on a real cookbook page (diet conservatism and tag
   pickiness are prompt-enforced only) — worth watching the first few real scans, same as any
   prompt change; the owner reviews every guess on the form before saving either way.
+
+### Follow-up — no tags suggested for a salsa recipe
+
+The owner's first real scan after M28 produced good diet guesses (vegetarian/vegan both applicable) but zero tag suggestions. Root cause: the tag rule required tags "clearly supported by what's on the page" inside a prompt globally framed as faithful transcription — classification tags like "Mexican" never literally appear on a salsa recipe, so the model was correctly suggesting nothing (it was following the rules, even though those rules were too strict). Diets worked because their rule explicitly licensed judgment from the ingredient list; tags had no such permission.
+
+Fix: the tag bullet in `_build_extraction_prompt` now frames `suggested_tags` as classification, not transcription — tag words need not appear on the page, and the rule now explicitly encourages "always include a meal type, plus a cuisine/flavor tag when identifiable (e.g. a salsa recipe is 'Mexican' and likely 'Spicy' even though the page never prints those words)." The closing "Do not guess" rule is simultaneously rescoped to transcribed fields only, with a parenthetical clarifying that `suggested_tags` and `diets` are judgment calls governed by their own rules, not transcription.
+
+**Verify**
+- `pytest -q` green (149 → 151 passed — added three new assertions covering the key phrase changes: "classification, not transcription", "tag word does not need to appear", "Do not guess transcribed values").
+- Not verified live: this is a pure prompt reframing aimed at loosening the tag rule's grip; same caveat as M28 — real-scan quality is prompt-enforced only, so the next real scan is the true test.

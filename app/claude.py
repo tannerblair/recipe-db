@@ -33,9 +33,12 @@ Rules:
 - If a cook time is printed on the page, convert it to total whole minutes in
   `cook_time_minutes` (e.g. "1 hour 15 minutes" -> 75, "40 minutes" -> 40). If only a prep time
   is printed and no cook time, leave `cook_time_minutes` null -- do not substitute prep time.
-- For `suggested_tags`, suggest 2 to 6 tags chosen ONLY from the vocabulary below or from the
-  user's existing tags (if provided). Pick only tags clearly supported by what's on the page.
-  Never invent a new tag name that isn't in the vocabulary or the user's existing tags.
+- `suggested_tags` is a classification, not transcription: choose tags from your understanding
+  of the dish (title, ingredients, method) -- the tag word does not need to appear anywhere on
+  the page. Suggest 2 to 6 tags chosen ONLY from the vocabulary below or from the user's
+  existing tags (if provided); never invent a tag name outside those. Aim to always include a
+  meal type, plus a cuisine/flavor tag when identifiable (e.g. a salsa recipe is "Mexican" and
+  likely "Spicy" even though the page never prints those words).
 
   Tag vocabulary, by category:
 {_render_tag_vocabulary()}
@@ -47,8 +50,9 @@ Rules:
   now-compatible diet). Vegan implies vegetarian and dairy_free -- include those implied entries
   too when a recipe qualifies as vegan. The user reviews every guess before saving, so it is fine
   to leave `diets` empty when the page doesn't make compatibility clear.
-- Use null for any field that is not visible on the page (e.g. a missing serving count or
-  page number). Do not guess.
+- Use null for any transcribed field that is not visible on the page (e.g. a missing serving
+  count or page number). Do not guess transcribed values. (`suggested_tags` and `diets` are
+  judgment calls governed by their rules above, not transcription.)
 """
     if existing_tags:
         vocab_lower = {t.lower() for t in ALL_SUGGESTED_TAGS}
