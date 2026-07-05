@@ -8,6 +8,11 @@ class ParsedIngredient(BaseModel):
     note: str | None = None
 
 
+class ParsedDiet(BaseModel):
+    diet: str
+    modified: bool = False
+
+
 class ParsedRecipe(BaseModel):
     title: str
     servings: int | None = None
@@ -16,3 +21,4 @@ class ParsedRecipe(BaseModel):
     ingredients: list[ParsedIngredient]
     steps: list[str]
     suggested_tags: list[str]
+    diets: list[ParsedDiet] = []

@@ -268,7 +268,7 @@ function populateForm(data) {
   document.getElementById("f-page-number").value = data.page_number ?? "";
   document.getElementById("f-cook-time").value = data.cook_time_minutes ?? "";
   document.getElementById("f-cookbook-id").value = data.cookbook_id ?? "";
-  document.getElementById("f-tags").value = (data.tags || []).join(", ");
+  document.getElementById("f-tags").value = (data.tags || data.suggested_tags || []).join(", ");
   document.getElementById("f-notes").value = data.notes || "";
   document.getElementById("f-recipe-id").value = data.id || "";
   document.getElementById("f-source-photos").value = JSON.stringify(data.source_photos || []);

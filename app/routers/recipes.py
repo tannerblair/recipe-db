@@ -389,7 +389,7 @@ def edit_recipe_form(
 
 
 @router.post("/api/scan")
-async def scan(photos: list[UploadFile] = File(...)):
+async def scan(photos: list[UploadFile] = File(...), session: Session = Depends(get_session)):
     source_photos = []
     prepared_images = []
     for photo in photos:
@@ -400,8 +400,9 @@ async def scan(photos: list[UploadFile] = File(...)):
         except ValueError as e:
             return JSONResponse(status_code=400, content={"detail": str(e)})
 
+    tag_names = list(session.exec(select(Tag.name)).all())
     try:
-        parsed = await run_in_threadpool(claude.scan_photos, prepared_images)
+        parsed = await run_in_threadpool(claude.scan_photos, prepared_images, tag_names)
     except claude.ScanError as e:
         return JSONResponse(
             status_code=502,

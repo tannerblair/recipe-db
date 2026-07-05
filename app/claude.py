@@ -3,11 +3,22 @@ import base64
 import anthropic
 
 from .config import settings
+from .diets import DIET_SLUGS
 from .schemas import ParsedRecipe
+from .tags import ALL_SUGGESTED_TAGS, TAG_VOCABULARY
 
 _client = anthropic.Anthropic()  # key from env; module-level singleton
 
-EXTRACTION_PROMPT = """You are transcribing a recipe from photographed cookbook page(s).
+
+def _render_tag_vocabulary() -> str:
+    lines = []
+    for category, tags in TAG_VOCABULARY.items():
+        lines.append(f"  {category}: {', '.join(tags)}")
+    return "\n".join(lines)
+
+
+def _build_extraction_prompt(existing_tags: list[str] | None = None) -> str:
+    prompt = f"""You are transcribing a recipe from photographed cookbook page(s).
 
 Transcribe faithfully. Do not invent ingredients, steps, or values that are not visible in
 the photo(s). If multiple photos are provided, treat them as consecutive pages of the same
@@ -22,17 +33,46 @@ Rules:
 - If a cook time is printed on the page, convert it to total whole minutes in
   `cook_time_minutes` (e.g. "1 hour 15 minutes" -> 75, "40 minutes" -> 40). If only a prep time
   is printed and no cook time, leave `cook_time_minutes` null -- do not substitute prep time.
-- Suggest 1 to 3 short tags describing the dish type (e.g. "soup", "dessert", "vegetarian").
+- For `suggested_tags`, suggest 2 to 6 tags chosen ONLY from the vocabulary below or from the
+  user's existing tags (if provided). Pick only tags clearly supported by what's on the page.
+  Never invent a new tag name that isn't in the vocabulary or the user's existing tags.
+
+  Tag vocabulary, by category:
+{_render_tag_vocabulary()}
+- For `diets`, consider these five diets: {", ".join(sorted(DIET_SLUGS))}. Include an entry for
+  a diet ONLY when the printed ingredient list clearly supports compatibility -- be conservative,
+  these are allergy-adjacent claims, and when uncertain, omit the diet entirely rather than
+  guess. Set `modified: true` on an entry ONLY when the page itself prints a substitution note
+  that makes the recipe compatible (and in that case the base entry should still reflect the
+  now-compatible diet). Vegan implies vegetarian and dairy_free -- include those implied entries
+  too when a recipe qualifies as vegan. The user reviews every guess before saving, so it is fine
+  to leave `diets` empty when the page doesn't make compatibility clear.
 - Use null for any field that is not visible on the page (e.g. a missing serving count or
   page number). Do not guess.
 """
+    if existing_tags:
+        vocab_lower = {t.lower() for t in ALL_SUGGESTED_TAGS}
+        seen: set[str] = set()
+        deduped = []
+        for tag in existing_tags:
+            key = tag.lower()
+            if key in vocab_lower or key in seen:
+                continue
+            seen.add(key)
+            deduped.append(tag)
+        if deduped:
+            prompt += (
+                "\nThe user's existing tags -- prefer these when applicable: "
+                f"{', '.join(deduped)}\n"
+            )
+    return prompt
 
 
 class ScanError(Exception):
     """User-displayable scan failure."""
 
 
-def scan_photos(jpeg_images: list[bytes]) -> ParsedRecipe:
+def scan_photos(jpeg_images: list[bytes], existing_tags: list[str] | None = None) -> ParsedRecipe:
     content = [
         {
             "type": "image",
@@ -44,7 +84,7 @@ def scan_photos(jpeg_images: list[bytes]) -> ParsedRecipe:
         }
         for img in jpeg_images
     ]
-    content.append({"type": "text", "text": EXTRACTION_PROMPT})
+    content.append({"type": "text", "text": _build_extraction_prompt(existing_tags)})
     try:
         response = _client.messages.parse(
             model=settings.model,

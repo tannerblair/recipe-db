@@ -7,7 +7,8 @@ import pytest
 from PIL import Image
 
 from app import claude
-from app.schemas import ParsedIngredient, ParsedRecipe
+from app.schemas import ParsedDiet, ParsedIngredient, ParsedRecipe
+from app.tags import TAG_VOCABULARY
 
 FAKE_PARSED = ParsedRecipe(
     title="Tomato Soup",
@@ -17,6 +18,7 @@ FAKE_PARSED = ParsedRecipe(
     ingredients=[ParsedIngredient(quantity=2.0, unit="cup", name="tomato", note="diced")],
     steps=["Simmer the tomatoes.", "Blend until smooth."],
     suggested_tags=["soup"],
+    diets=[ParsedDiet(diet="vegetarian"), ParsedDiet(diet="gluten_free", modified=True)],
 )
 
 
@@ -96,6 +98,64 @@ def test_scan_photos_missing_credentials_raises_scan_error(monkeypatch):
         claude.scan_photos([_make_jpeg_bytes()])
 
 
+def _captured_prompt_text(kwargs) -> str:
+    content = kwargs["messages"][0]["content"]
+    text_blocks = [block["text"] for block in content if block["type"] == "text"]
+    assert len(text_blocks) == 1
+    return text_blocks[0]
+
+
+def test_scan_photos_includes_existing_tags_in_prompt(monkeypatch):
+    fake_response = SimpleNamespace(stop_reason="end_turn", parsed_output=FAKE_PARSED)
+    captured = {}
+
+    def fake_parse(**kwargs):
+        captured.update(kwargs)
+        return fake_response
+
+    monkeypatch.setattr(claude._client.messages, "parse", fake_parse)
+
+    claude.scan_photos([_make_jpeg_bytes()], ["Family Favorite"])
+
+    prompt_text = _captured_prompt_text(captured)
+    assert "Family Favorite" in prompt_text
+    assert "The user's existing tags -- prefer these when applicable" in prompt_text
+
+
+def test_scan_photos_omits_existing_tags_line_when_none(monkeypatch):
+    fake_response = SimpleNamespace(stop_reason="end_turn", parsed_output=FAKE_PARSED)
+    captured = {}
+
+    def fake_parse(**kwargs):
+        captured.update(kwargs)
+        return fake_response
+
+    monkeypatch.setattr(claude._client.messages, "parse", fake_parse)
+
+    claude.scan_photos([_make_jpeg_bytes()])
+
+    prompt_text = _captured_prompt_text(captured)
+    assert "The user's existing tags -- prefer these when applicable" not in prompt_text
+
+
+def test_scan_photos_prompt_includes_tag_vocabulary(monkeypatch):
+    fake_response = SimpleNamespace(stop_reason="end_turn", parsed_output=FAKE_PARSED)
+    captured = {}
+
+    def fake_parse(**kwargs):
+        captured.update(kwargs)
+        return fake_response
+
+    monkeypatch.setattr(claude._client.messages, "parse", fake_parse)
+
+    claude.scan_photos([_make_jpeg_bytes()])
+
+    prompt_text = _captured_prompt_text(captured)
+    assert "Instant-Pot" in prompt_text
+    assert "Mediterranean" in prompt_text
+    assert TAG_VOCABULARY["Meal type"][0] in prompt_text
+
+
 # --- route tests for POST /api/scan ----------------------------------------
 
 
@@ -106,7 +166,7 @@ def _make_png_bytes() -> bytes:
 
 
 def test_api_scan_happy_path(client, monkeypatch):
-    monkeypatch.setattr(claude, "scan_photos", lambda images: FAKE_PARSED)
+    monkeypatch.setattr(claude, "scan_photos", lambda images, tags=None: FAKE_PARSED)
 
     files = [("photos", ("page1.png", _make_png_bytes(), "image/png"))]
     resp = client.post("/api/scan", files=files)
@@ -121,7 +181,7 @@ def test_api_scan_happy_path(client, monkeypatch):
 
 
 def test_api_scan_error_returns_502_with_message(client, monkeypatch):
-    def raise_scan_error(images):
+    def raise_scan_error(images, tags=None):
         raise claude.ScanError("The page could not be parsed. Enter the recipe manually.")
 
     monkeypatch.setattr(claude, "scan_photos", raise_scan_error)
@@ -136,7 +196,7 @@ def test_api_scan_error_returns_502_with_message(client, monkeypatch):
 
 
 def test_api_scan_refusal_surfaces_same_error_message(client, monkeypatch):
-    def raise_scan_error(images):
+    def raise_scan_error(images, tags=None):
         raise claude.ScanError("The page could not be parsed. Enter the recipe manually.")
 
     monkeypatch.setattr(claude, "scan_photos", raise_scan_error)
@@ -149,9 +209,45 @@ def test_api_scan_refusal_surfaces_same_error_message(client, monkeypatch):
 
 
 def test_api_scan_rejects_invalid_image(client, monkeypatch):
-    monkeypatch.setattr(claude, "scan_photos", lambda images: FAKE_PARSED)
+    monkeypatch.setattr(claude, "scan_photos", lambda images, tags=None: FAKE_PARSED)
 
     files = [("photos", ("not-an-image.png", b"not an image", "image/png"))]
     resp = client.post("/api/scan", files=files)
 
     assert resp.status_code == 400
+
+
+def test_api_scan_response_includes_diets_and_suggested_tags(client, monkeypatch):
+    monkeypatch.setattr(claude, "scan_photos", lambda images, tags=None: FAKE_PARSED)
+
+    files = [("photos", ("page1.png", _make_png_bytes(), "image/png"))]
+    resp = client.post("/api/scan", files=files)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["parsed"]["suggested_tags"] == ["soup"]
+    assert body["parsed"]["diets"] == [
+        {"diet": "vegetarian", "modified": False},
+        {"diet": "gluten_free", "modified": True},
+    ]
+
+
+def test_api_scan_passes_existing_tag_names_to_scan_photos(client, session, monkeypatch):
+    from app.models import Tag
+
+    session.add(Tag(name="family favorite"))
+    session.commit()
+
+    captured = {}
+
+    def fake_scan_photos(images, tags=None):
+        captured["tags"] = tags
+        return FAKE_PARSED
+
+    monkeypatch.setattr(claude, "scan_photos", fake_scan_photos)
+
+    files = [("photos", ("page1.png", _make_png_bytes(), "image/png"))]
+    resp = client.post("/api/scan", files=files)
+
+    assert resp.status_code == 200
+    assert captured["tags"] == ["family favorite"]
