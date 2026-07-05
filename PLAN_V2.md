@@ -1045,3 +1045,17 @@ The investigation exposed a second latent hazard: static assets were served with
 - `pytest -q` green, 151 → 154 (versioned-URL regex on GET /, missing-file fallback, missing-dir fallback).
 - Live proof of the model side: the owner's actual salsa page produced the tag/diet output above via the real API with the current prompt.
 - Remaining owner action: rebuild/restart the container (`podman compose up -d --build` or docker equivalent) to pick up everything since its last build.
+
+## M29 — Ratings editable in place on the recipe detail page
+
+Owner asked for overall rating, taste, and effort to be changeable without opening edit mode. Executed by a delegated Sonnet subagent (same orchestration pattern as M28 and the code-review batch). One wrinkle worth recording: the detail page previously hid any unset rating row entirely (`{% if recipe.overall_rating %}`...), so inline editing also required always rendering all three rows — otherwise an unrated recipe could never be rated inline.
+
+**What changed:**
+- New `PATCH /api/recipes/{id}/ratings` (`RecipeRatingsIn`: three `int | None` fields, `Field(ge=1, le=5)` so out-of-range 422s before anything persists). The client always sends all three current values and the server assigns all three (null clears) in one commit — a deliberate whole-triple contract instead of true sparse-PATCH semantics, avoiding an "absent vs null" sentinel. 404 for a missing recipe. The heavyweight `PUT /api/recipes/{id}` (full recipe payload) was the wrong tool for a one-tap change.
+- `recipe_detail.html`: the `.ratings-display` block is now unconditional; the three rows carry the same star-widget / segmented-control markup as `_recipe_form_fields.html` (so existing CSS applies), with initial state rendered server-side via Jinja (`data-value` + `filled`/`active` classes matching exactly what `setStarRating`/`setSegmentedControl` produce) — no JS init pass needed; recipe id rides on `data-recipe-id`.
+- `app.js`: `wireStarRating`/`wireSegmentedControl` gained an optional `onChange(next, previous)` callback fired only from the click handler — the four pre-existing call sites pass nothing, so form and filter behavior is byte-identical. A guarded `wireDetailRatings()` IIFE PATCHes all three values on any change, `showToast("Saved.")` on success, revert-the-touched-widget + error toast on failure.
+- Small CSS additions to make the form-designed widgets sit in a horizontal label+widget `.rating-row` (including a `:has()` alignment rule for the segmented control).
+
+**Verify**
+- `node --check` clean; `pytest -q` green, 154 → 158 (PATCH happy path, null-clears, out-of-range-persists-nothing, 404; plus the unrated-recipe-renders-all-three-widgets regression — two older tests updated in place since they asserted the old read-only `★★★★☆` markup).
+- Not verified live (no browser automation here, as usual): the actual tap → toast → persist loop and the revert-on-failure path on a phone; the owner needs a container rebuild to see it, and the M-cache-busting from the salsa follow-up means the fresh app.js arrives without cache tricks.
