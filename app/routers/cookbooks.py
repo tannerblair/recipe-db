@@ -30,11 +30,14 @@ def _sorted_recipes(query, sort: str):
 @router.get("/")
 def bookshelf(request: Request, session: Session = Depends(get_session)):
     cookbooks = session.exec(select(Cookbook).order_by(Cookbook.title)).all()
-    unfiled = session.exec(select(Recipe).where(Recipe.cookbook_id.is_(None))).all()
+    has_unfiled = (
+        session.exec(select(Recipe.id).where(Recipe.cookbook_id.is_(None)).limit(1)).first()
+        is not None
+    )
     return request.app.state.templates.TemplateResponse(
         request,
         "bookshelf.html",
-        {"cookbooks": cookbooks, "show_unfiled": len(unfiled) > 0},
+        {"cookbooks": cookbooks, "show_unfiled": has_unfiled},
     )
 
 

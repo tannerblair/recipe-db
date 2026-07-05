@@ -5,6 +5,15 @@ from app.db import build_engine, create_all
 from app.models import Recipe
 
 
+def test_new_connections_get_busy_timeout(tmp_path):
+    engine = build_engine(tmp_path)
+
+    with Session(engine) as session:
+        busy_timeout = session.exec(text("PRAGMA busy_timeout")).first()[0]
+
+    assert busy_timeout == 5000
+
+
 def test_create_all_backfills_columns_on_a_pre_existing_table():
     engine = build_engine(None)
 

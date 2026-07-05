@@ -39,6 +39,7 @@ def build_engine(data_dir: Path | None) -> Engine:
     def _enable_wal(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
         cursor.close()
 
     return engine
