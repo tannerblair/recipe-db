@@ -52,11 +52,14 @@ def scan_photos(jpeg_images: list[bytes]) -> ParsedRecipe:
             thinking={"type": "adaptive"},
             messages=[{"role": "user", "content": content}],
             output_format=ParsedRecipe,
+            output_config={"effort": "medium"},
         )
     except anthropic.APIConnectionError as e:
         raise ScanError("Could not reach the Claude API. Check the network.") from e
     except anthropic.APIStatusError as e:
         raise ScanError(f"Claude API error ({e.status_code}). Try again.") from e
+    except anthropic.AnthropicError as e:
+        raise ScanError("Claude API error. Try again.") from e
     if response.stop_reason == "refusal" or response.parsed_output is None:
         raise ScanError("The page could not be parsed. Enter the recipe manually.")
     return response.parsed_output

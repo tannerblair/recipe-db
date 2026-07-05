@@ -80,6 +80,22 @@ def test_scan_photos_connection_error_raises_scan_error(monkeypatch):
         claude.scan_photos([_make_jpeg_bytes()])
 
 
+def test_scan_photos_missing_credentials_raises_scan_error(monkeypatch):
+    # The SDK raises its base AnthropicError (not APIConnectionError/APIStatusError)
+    # at auth-resolution time when no API key can be found, e.g. no ANTHROPIC_API_KEY.
+    error = anthropic.AnthropicError(
+        "Could not resolve authentication method. Expected either api_key or auth_token to be set."
+    )
+
+    def raise_error(**kwargs):
+        raise error
+
+    monkeypatch.setattr(claude._client.messages, "parse", raise_error)
+
+    with pytest.raises(claude.ScanError):
+        claude.scan_photos([_make_jpeg_bytes()])
+
+
 # --- route tests for POST /api/scan ----------------------------------------
 
 
