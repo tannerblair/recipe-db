@@ -20,4 +20,15 @@ overwritten or duplicated.</p>
   <button type="button" id="import-confirm-btn" class="btn-primary">Confirm import</button>
   <button type="button" id="import-cancel-btn" class="btn-secondary">Cancel</button>
 </div>
+
+<h2>Storage</h2>
+<p class="hint">Photos left behind by cropping, replaced covers, and deleted recipes stay on
+disk until cleaned up. This removes photo files that nothing references anymore; your
+recipes, cookbooks, and their current photos are untouched.</p>
+{% if request.query_params.get('photos_removed') is not none %}
+<p class="hint">Removed {{ request.query_params.get('photos_removed') }} unused photo file(s).</p>
+{% endif %}
+<form method="post" action="/settings/cleanup-photos">
+  <button type="submit" class="btn-secondary">Clean up unused photos</button>
+</form>
 {% endblock %}

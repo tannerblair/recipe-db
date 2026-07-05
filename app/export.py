@@ -12,6 +12,20 @@ EXPORT_VERSION = 1
 DATA_FILENAME = "data.json"
 
 
+def referenced_photo_paths(session: Session) -> set[str]:
+    """Every relative photo path referenced by the database: cookbook covers,
+    recipe thumbnails, and recipe source photos."""
+    photo_paths: set[str] = set()
+    for cb in session.exec(select(Cookbook)).all():
+        if cb.cover_image:
+            photo_paths.add(cb.cover_image)
+    for r in session.exec(select(Recipe)).all():
+        if r.thumbnail:
+            photo_paths.add(r.thumbnail)
+        photo_paths.update(r.source_photos)
+    return photo_paths
+
+
 def build_export(session: Session) -> bytes:
     """A zip archive: data.json (every Cookbook/Recipe/IngredientLine/Tag/RecipeTag --
     ShoppingListItem is excluded, it's ephemeral/server-local) plus every referenced
@@ -63,14 +77,7 @@ def build_export(session: Session) -> bytes:
         "recipe_tags": [{"recipe_id": rt.recipe_id, "tag_id": rt.tag_id} for rt in recipe_tags],
     }
 
-    photo_paths: set[str] = set()
-    for cb in cookbooks:
-        if cb.cover_image:
-            photo_paths.add(cb.cover_image)
-    for r in recipes:
-        if r.thumbnail:
-            photo_paths.add(r.thumbnail)
-        photo_paths.update(r.source_photos)
+    photo_paths = referenced_photo_paths(session)
 
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
