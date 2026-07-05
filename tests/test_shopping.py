@@ -180,3 +180,13 @@ def test_export_text_excludes_checked_items(session):
 
     text = shopping.export_text(session)
     assert text == ""
+
+
+# --- shopping list page render -----------------------------------------------
+
+
+def test_shopping_page_renders_copy_reminders_button(client):
+    resp = client.get("/shopping-list")
+    assert resp.status_code == 200
+    assert 'id="copy-reminders-btn"' in resp.text
+    assert "Copy for Apple Reminders" in resp.text

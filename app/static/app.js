@@ -962,9 +962,18 @@ document.getElementById("add-to-shopping-btn")?.addEventListener("click", async 
   showToast(resp.ok ? "Added to shopping list." : "Could not add to shopping list.");
 });
 
-document.getElementById("copy-text-btn")?.addEventListener("click", async () => {
+async function buildShoppingListText(prefix = "") {
   const resp = await fetch("/api/shopping-list/text");
   const text = await resp.text();
+  if (!prefix) return text;
+  return text
+    .split("\n")
+    .map((line) => (line ? `${prefix}${line}` : line))
+    .join("\n");
+}
+
+async function copyShoppingList(prefix = "") {
+  const text = await buildShoppingListText(prefix);
   const modal = document.getElementById("copy-modal");
   const textarea = document.getElementById("copy-textarea");
 
@@ -982,7 +991,11 @@ document.getElementById("copy-text-btn")?.addEventListener("click", async () => 
   modal.classList.remove("hidden");
   textarea.focus();
   textarea.select();
-});
+}
+
+document.getElementById("copy-text-btn")?.addEventListener("click", () => copyShoppingList());
+
+document.getElementById("copy-reminders-btn")?.addEventListener("click", () => copyShoppingList("- [ ] "));
 
 document.getElementById("select-all-btn")?.addEventListener("click", () => {
   const textarea = document.getElementById("copy-textarea");
