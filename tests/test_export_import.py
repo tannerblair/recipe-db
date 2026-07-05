@@ -41,6 +41,8 @@ def _seed_full_recipe(session: Session, *, title="Tomato Soup", cookbook_title="
         taste_rating=4,
         effort_rating=2,
         thumbnail=thumb_path,
+        manual_position=3,
+        diets=[{"diet": "vegetarian", "modified": False}],
         steps=["Simmer.", "Blend."],
         source_photos=[source_path],
         notes="Great with bread.",
@@ -116,6 +118,8 @@ def test_round_trip_export_import_into_fresh_db_reproduces_data(session, tmp_pat
             assert recipe_b.cookbook_id == cookbook_b.id
             assert recipe_b.overall_rating == 5
             assert recipe_b.cook_time_minutes == 25
+            assert recipe_b.manual_position == 3
+            assert recipe_b.diets == [{"diet": "vegetarian", "modified": False}]
             assert (server_b_dir / recipe_b.thumbnail).is_file()
             assert (server_b_dir / recipe_b.source_photos[0]).is_file()
 
@@ -192,3 +196,22 @@ def test_settings_page_renders(client):
     assert resp.status_code == 200
     assert "Export" in resp.text
     assert "Import" in resp.text
+
+
+def test_export_recipe_dict_covers_every_recipe_column(session):
+    """Guard against a future Recipe column silently being dropped from export,
+    the way `diets` and `manual_position` previously were."""
+    _seed_full_recipe(session)
+    archive_bytes = export.build_export(session)
+
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+        data = json.loads(zf.read("data.json"))
+
+    exported_keys = set(data["recipes"][0].keys())
+
+    # `created_at` is deliberately not exported: it's regenerated for the new
+    # row on import rather than round-tripped.
+    deliberately_excluded = {"created_at"}
+    expected_keys = set(Recipe.model_fields.keys()) - deliberately_excluded
+
+    assert exported_keys == expected_keys
