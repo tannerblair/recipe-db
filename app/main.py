@@ -1,3 +1,4 @@
+import hashlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,6 +21,33 @@ BASE_DIR = Path(__file__).resolve().parent
 
 def photo_url(relative_path: str) -> str:
     return f"/photos/{Path(relative_path).name}"
+
+
+def _hash_static_file(path: Path) -> str:
+    return hashlib.md5(path.read_bytes()).hexdigest()[:8]
+
+
+def build_static_hashes(static_dir: Path) -> dict[str, str]:
+    """Compute a short content hash for every file under static_dir, keyed by
+    its path relative to static_dir (e.g. "app.js", "icons/icon-192.png")."""
+    hashes: dict[str, str] = {}
+    if not static_dir.is_dir():
+        return hashes
+    for file_path in static_dir.rglob("*"):
+        if file_path.is_file():
+            relative_name = file_path.relative_to(static_dir).as_posix()
+            hashes[relative_name] = _hash_static_file(file_path)
+    return hashes
+
+
+def make_static_url(static_hashes: dict[str, str]):
+    def static_url(name: str) -> str:
+        version = static_hashes.get(name)
+        if version is None:
+            return f"/static/{name}"
+        return f"/static/{name}?v={version}"
+
+    return static_url
 
 
 def cover_hue(title: str) -> int:
@@ -79,6 +107,8 @@ def create_app(*, engine: Engine | None = None) -> FastAPI:
     app.state.templates.env.globals["star_display"] = star_display
     app.state.templates.env.globals["diet_label"] = diet_label
     app.state.templates.env.globals["icon"] = icon_svg
+    static_hashes = build_static_hashes(BASE_DIR / "static")
+    app.state.templates.env.globals["static_url"] = make_static_url(static_hashes)
 
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 

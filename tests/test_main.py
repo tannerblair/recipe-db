@@ -1,9 +1,11 @@
 import io
+import re
 
 from PIL import Image
 
 from app import images
 from app.config import settings
+from app.main import build_static_hashes, make_static_url
 
 
 def test_healthz(client):
@@ -37,3 +39,22 @@ def test_get_photo_serves_existing_file(client, engine):
 
     assert response.status_code == 200
     assert response.content == (settings.data_dir / relative_path).read_bytes()
+
+
+def test_index_versions_static_assets(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    body = response.text
+    assert re.search(r"/static/app\.js\?v=[0-9a-f]{8}", body)
+    assert re.search(r"/static/style\.css\?v=[0-9a-f]{8}", body)
+
+
+def test_static_url_falls_back_for_missing_file():
+    static_url = make_static_url({})
+
+    assert static_url("does-not-exist.js") == "/static/does-not-exist.js"
+
+
+def test_build_static_hashes_returns_empty_for_missing_dir(tmp_path):
+    assert build_static_hashes(tmp_path / "nope") == {}
