@@ -17,6 +17,7 @@ FAKE_PARSED = ParsedRecipe(
     cook_time_minutes=35,
     ingredients=[ParsedIngredient(quantity=2.0, unit="cup", name="tomato", note="diced")],
     steps=["Simmer the tomatoes.", "Blend until smooth."],
+    notes="A family favorite; best with crusty bread.",
     suggested_tags=["soup"],
     diets=[ParsedDiet(diet="vegetarian"), ParsedDiet(diet="gluten_free", modified=True)],
 )
@@ -173,6 +174,23 @@ def test_scan_photos_prompt_frames_tags_as_classification(monkeypatch):
     assert "does not need to appear anywhere on" in prompt_text
 
 
+def test_scan_photos_prompt_describes_notes_transcription(monkeypatch):
+    fake_response = SimpleNamespace(stop_reason="end_turn", parsed_output=FAKE_PARSED)
+    captured = {}
+
+    def fake_parse(**kwargs):
+        captured.update(kwargs)
+        return fake_response
+
+    monkeypatch.setattr(claude._client.messages, "parse", fake_parse)
+
+    claude.scan_photos([_make_jpeg_bytes()])
+
+    prompt_text = _captured_prompt_text(captured)
+    assert "`notes` captures supplementary prose" in prompt_text
+    assert "headnote" in prompt_text
+
+
 def test_scan_photos_prompt_scopes_do_not_guess_to_transcribed_fields(monkeypatch):
     fake_response = SimpleNamespace(stop_reason="end_turn", parsed_output=FAKE_PARSED)
     captured = {}
@@ -210,6 +228,7 @@ def test_api_scan_happy_path(client, monkeypatch):
     assert body["parsed"]["title"] == "Tomato Soup"
     assert body["parsed"]["ingredients"][0]["name"] == "tomato"
     assert body["parsed"]["cook_time_minutes"] == 35
+    assert body["parsed"]["notes"] == "A family favorite; best with crusty bread."
     assert len(body["source_photos"]) == 1
     assert body["source_photos"][0].startswith("photos/")
 

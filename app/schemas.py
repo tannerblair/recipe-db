@@ -20,5 +20,6 @@ class ParsedRecipe(BaseModel):
     cook_time_minutes: int | None = None
     ingredients: list[ParsedIngredient]
     steps: list[str]
+    notes: str | None = None
     suggested_tags: list[str]
     diets: list[ParsedDiet] = []

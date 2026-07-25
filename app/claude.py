@@ -30,6 +30,12 @@ Rules:
   instruction (e.g. "finely diced", "room temperature") in `note`, not in `name`.
 - `steps` should contain only the numbered/ordered cooking instructions, one per step, with
   any leading numbering stripped.
+- `notes` captures supplementary prose printed with the recipe that is neither an ingredient
+  nor a numbered step -- e.g. the headnote/introduction, the author's tips, make-ahead or
+  storage instructions, serving suggestions, or variations. Transcribe it faithfully into a
+  single string (separate multiple such passages with a blank line). Do NOT move ingredient
+  prep or cooking-step text into `notes`, and do not invent commentary -- if the page has no
+  such text, use null.
 - If a cook time is printed on the page, convert it to total whole minutes in
   `cook_time_minutes` (e.g. "1 hour 15 minutes" -> 75, "40 minutes" -> 40). If only a prep time
   is printed and no cook time, leave `cook_time_minutes` null -- do not substitute prep time.
