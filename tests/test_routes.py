@@ -454,6 +454,75 @@ def test_patch_recipe_ratings_404(client):
     assert resp.status_code == 404
 
 
+def test_create_recipe_defaults_cooked_false_and_can_set_true(client, engine):
+    resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
+    recipe_id = resp.json()["id"]
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, recipe_id).cooked is False
+
+    cooked_payload = dict(RECIPE_PAYLOAD)
+    cooked_payload["title"] = "Cooked Soup"
+    cooked_payload["cooked"] = True
+    cooked_id = client.post("/api/recipes", json=cooked_payload).json()["id"]
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, cooked_id).cooked is True
+
+    # the edit form seeds the checkbox from the persisted value
+    edit_page = client.get(f"/recipes/{cooked_id}/edit")
+    assert '"cooked": true' in edit_page.text
+
+
+def test_update_recipe_toggles_cooked(client, engine):
+    recipe_id = client.post("/api/recipes", json=RECIPE_PAYLOAD).json()["id"]
+
+    updated = dict(RECIPE_PAYLOAD)
+    updated["cooked"] = True
+    assert client.put(f"/api/recipes/{recipe_id}", json=updated).status_code == 200
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, recipe_id).cooked is True
+
+    updated["cooked"] = False
+    assert client.put(f"/api/recipes/{recipe_id}", json=updated).status_code == 200
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, recipe_id).cooked is False
+
+
+def test_patch_recipe_cooked(client, engine):
+    recipe_id = client.post("/api/recipes", json=RECIPE_PAYLOAD).json()["id"]
+
+    patch_resp = client.patch(f"/api/recipes/{recipe_id}/cooked", json={"cooked": True})
+    assert patch_resp.status_code == 200
+    assert patch_resp.json() == {"id": recipe_id, "cooked": True}
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, recipe_id).cooked is True
+
+    patch_resp = client.patch(f"/api/recipes/{recipe_id}/cooked", json={"cooked": False})
+    assert patch_resp.json() == {"id": recipe_id, "cooked": False}
+    with Session(engine) as verify_session:
+        assert verify_session.get(Recipe, recipe_id).cooked is False
+
+
+def test_patch_recipe_cooked_404(client):
+    resp = client.patch("/api/recipes/999/cooked", json={"cooked": True})
+    assert resp.status_code == 404
+
+
+def test_recipes_list_filter_by_cooked(client):
+    _create_recipe(client, title="Made It", cooked=True)
+    _create_recipe(client, title="Not Yet", cooked=False)
+
+    all_resp = client.get("/recipes")
+    assert "Made It" in all_resp.text and "Not Yet" in all_resp.text
+
+    cooked_resp = client.get("/recipes", params={"cooked": "1"})
+    assert "Made It" in cooked_resp.text
+    assert "Not Yet" not in cooked_resp.text
+
+    not_cooked_resp = client.get("/recipes", params={"cooked": "0"})
+    assert "Not Yet" in not_cooked_resp.text
+    assert "Made It" not in not_cooked_resp.text
+
+
 def test_delete_recipe_cascades_ingredients_and_tags(client, engine):
     resp = client.post("/api/recipes", json=RECIPE_PAYLOAD)
     recipe_id = resp.json()["id"]

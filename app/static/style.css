@@ -741,6 +741,28 @@ select:focus {
   color: var(--md-on-tertiary-container);
 }
 
+.cooked-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.cooked-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--md-primary);
+}
+
+.cooked-badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  color: var(--md-primary);
+}
+
 .view-toggle,
 .scale-controls {
   display: flex;

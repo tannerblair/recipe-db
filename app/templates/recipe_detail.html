@@ -49,6 +49,11 @@
     </div>
   </div>
 
+  <label class="cooked-toggle" id="detail-cooked" data-recipe-id="{{ recipe.id }}">
+    <input type="checkbox" {% if recipe.cooked %}checked{% endif %}>
+    Cooked
+  </label>
+
   {% if recipe.diets %}
   <div class="diet-badges">
     {% for d in recipe.diets %}

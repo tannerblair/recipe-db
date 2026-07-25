@@ -303,6 +303,7 @@ function populateForm(data) {
   document.getElementById("f-cookbook-id").value = data.cookbook_id ?? "";
   document.getElementById("f-tags").value = (data.tags || data.suggested_tags || []).join(", ");
   document.getElementById("f-notes").value = data.notes || "";
+  document.getElementById("f-cooked").checked = !!data.cooked;
   document.getElementById("f-recipe-id").value = data.id || "";
   document.getElementById("f-source-photos").value = JSON.stringify(data.source_photos || []);
   document.getElementById("f-thumbnail").value = data.thumbnail || "";
@@ -371,6 +372,7 @@ function serializeForm() {
     cook_time_minutes: toInt(document.getElementById("f-cook-time").value),
     cookbook_id: cookbookRaw === "" ? null : parseInt(cookbookRaw, 10),
     notes: document.getElementById("f-notes").value.trim() || null,
+    cooked: document.getElementById("f-cooked").checked,
     tags: tags,
     ingredients: ingredients,
     steps: steps,
@@ -948,6 +950,36 @@ function showToast(message) {
   wireStarRating("detail-overall-rating", (_value, previous) => saveRatings(overall, previous, false));
   wireStarRating("detail-taste-rating", (_value, previous) => saveRatings(taste, previous, false));
   wireEffortSlider("detail-effort-rating", (_value, previous) => saveRatings(effort, previous, true));
+})();
+
+// Recipe detail: inline "Cooked" toggle. Flips the flag straight to the server (like the
+// inline ratings above), showing a toast and reverting the checkbox if the request fails.
+(function wireDetailCooked() {
+  const container = document.getElementById("detail-cooked");
+  const checkbox = container?.querySelector('input[type="checkbox"]');
+  const recipeId = container?.dataset.recipeId;
+  if (!checkbox || !recipeId) return;
+
+  checkbox.addEventListener("change", async () => {
+    const desired = checkbox.checked;
+    let ok = false;
+    try {
+      const resp = await fetch(`/api/recipes/${recipeId}/cooked`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cooked: desired }),
+      });
+      ok = resp.ok;
+    } catch (err) {
+      ok = false;
+    }
+    if (!ok) {
+      checkbox.checked = !desired;
+      showToast("Could not update.");
+      return;
+    }
+    showToast(desired ? "Marked as cooked." : "Marked as not cooked.");
+  });
 })();
 
 document.getElementById("add-to-shopping-btn")?.addEventListener("click", async () => {

@@ -59,6 +59,7 @@ def build_export(session: Session) -> bytes:
                 "steps": r.steps,
                 "source_photos": r.source_photos,
                 "notes": r.notes,
+                "cooked": r.cooked,
             }
             for r in recipes
         ],
@@ -195,6 +196,7 @@ def _run_import(session: Session, archive_bytes: bytes, *, dry_run: bool) -> Imp
                 steps=recipe.get("steps", []),
                 source_photos=source_photos,
                 notes=recipe.get("notes"),
+                cooked=recipe.get("cooked", False),
             )
             session.add(new_recipe)
             session.flush()

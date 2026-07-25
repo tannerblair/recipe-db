@@ -36,6 +36,7 @@ class RecipeIn(BaseModel):
     cook_time_minutes: int | None = None
     cookbook_id: int | None = None
     notes: str | None = None
+    cooked: bool = False
     tags: list[str] = []
     ingredients: list[IngredientIn] = []
     steps: list[str] = []
@@ -51,6 +52,10 @@ class RecipeRatingsIn(BaseModel):
     overall_rating: int | None = Field(default=None, ge=1, le=5)
     taste_rating: int | None = Field(default=None, ge=1, le=5)
     effort_rating: int | None = Field(default=None, ge=1, le=5)
+
+
+class RecipeCookedIn(BaseModel):
+    cooked: bool
 
 
 class CropRequest(BaseModel):
@@ -212,6 +217,7 @@ def list_recipes(
     cook_time_max: str | None = None,
     effort_min: str | None = None,
     effort_max: str | None = None,
+    cooked: str | None = None,
     sort: str = "title",
     direction: str | None = None,
     session: Session = Depends(get_session),
@@ -222,6 +228,9 @@ def list_recipes(
     cook_time_max = _parse_optional_int(cook_time_max)
     effort_min = _parse_optional_int(effort_min)
     effort_max = _parse_optional_int(effort_max)
+    # cooked filter: "" (untouched, from the shared form) means no filter; "1"/"0" select
+    # cooked/not-cooked respectively.
+    cooked_filter = {"1": True, "0": False}.get(cooked)
     selected_diets = [d for d in diet if d in DIET_SLUGS]
 
     if sort not in RECIPE_SORT_VALUES:
@@ -255,6 +264,8 @@ def list_recipes(
         query = query.where(Recipe.effort_rating >= effort_min)
     if effort_max is not None:
         query = query.where(Recipe.effort_rating <= effort_max)
+    if cooked_filter is not None:
+        query = query.where(Recipe.cooked == cooked_filter)
     query = _apply_recipe_sort(query.distinct(), sort, direction)
     recipes = session.exec(query).all()
     if selected_diets:
@@ -281,6 +292,8 @@ def list_recipes(
         base_params.append(("effort_min", effort_min))
     if effort_max is not None:
         base_params.append(("effort_max", effort_max))
+    if cooked_filter is not None:
+        base_params.append(("cooked", cooked))
     for d in selected_diets:
         base_params.append(("diet", d))
     if sort != "title":
@@ -311,6 +324,7 @@ def list_recipes(
             "cook_time_max": cook_time_max,
             "effort_min": effort_min,
             "effort_max": effort_max,
+            "cooked": cooked if cooked_filter is not None else "",
             "query_without_tag": query_without_tag,
         },
     )
@@ -369,6 +383,7 @@ def edit_recipe_form(
         "cook_time_minutes": recipe.cook_time_minutes,
         "cookbook_id": recipe.cookbook_id,
         "notes": recipe.notes,
+        "cooked": recipe.cooked,
         "tags": list(tag_names),
         "ingredients": [
             {"quantity": i.quantity, "unit": i.unit, "name": i.name, "note": i.note}
@@ -427,6 +442,7 @@ def create_recipe(payload: RecipeIn, session: Session = Depends(get_session)):
         cook_time_minutes=payload.cook_time_minutes,
         cookbook_id=payload.cookbook_id,
         notes=payload.notes,
+        cooked=payload.cooked,
         steps=payload.steps,
         source_photos=payload.source_photos,
         thumbnail=payload.thumbnail,
@@ -471,6 +487,7 @@ def update_recipe(
         recipe.manual_position = _next_manual_position(session, payload.cookbook_id)
     recipe.cookbook_id = payload.cookbook_id
     recipe.notes = payload.notes
+    recipe.cooked = payload.cooked
     recipe.steps = payload.steps
     recipe.source_photos = payload.source_photos
     recipe.thumbnail = payload.thumbnail
@@ -516,6 +533,20 @@ def update_recipe_ratings(
         "taste_rating": recipe.taste_rating,
         "effort_rating": recipe.effort_rating,
     }
+
+
+@router.patch("/api/recipes/{recipe_id}/cooked")
+def update_recipe_cooked(
+    recipe_id: int, payload: RecipeCookedIn, session: Session = Depends(get_session)
+):
+    recipe = session.get(Recipe, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404)
+
+    recipe.cooked = payload.cooked
+    session.add(recipe)
+    session.commit()
+    return {"id": recipe.id, "cooked": recipe.cooked}
 
 
 @router.post("/api/photos/upload")

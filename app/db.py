@@ -18,6 +18,7 @@ RECIPE_COLUMNS_ADDED_AFTER_INITIAL_RELEASE = {
     "thumbnail": "TEXT",
     "manual_position": "INTEGER",
     "diets": "JSON DEFAULT '[]'",
+    "cooked": "BOOLEAN DEFAULT 0",
 }
 
 

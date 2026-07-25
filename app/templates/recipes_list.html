@@ -69,6 +69,15 @@
       <input type="hidden" name="effort_max" value="{{ effort_max if effort_max is not none else '' }}">
     </div>
 
+    <div class="filter-field">
+      <span class="filter-field-label">Cooked</span>
+      <select name="cooked" class="auto-submit" aria-label="Cooked status">
+        <option value="" {% if not cooked %}selected{% endif %}>All</option>
+        <option value="1" {% if cooked == "1" %}selected{% endif %}>Cooked</option>
+        <option value="0" {% if cooked == "0" %}selected{% endif %}>Not cooked</option>
+      </select>
+    </div>
+
     <div class="filter-dropdown">
       <button type="button" class="filter-dropdown-btn{% if diet %} active{% endif %}">
         Diet{% if diet %}: {% for slug in diet %}{{ diet_label(slug) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %} ▾
@@ -128,7 +137,7 @@
     <tbody>
       {% for recipe in recipes %}
       <tr>
-        <td><a href="/recipes/{{ recipe.id }}">{{ recipe.title }}</a></td>
+        <td><a href="/recipes/{{ recipe.id }}">{{ recipe.title }}</a>{% if recipe.cooked %} <span class="cooked-badge" title="Cooked">{{ icon("check", size=14) }}</span>{% endif %}</td>
         <td>{{ format_cook_time(recipe.cook_time_minutes) }}</td>
         <td>{{ effort_label(recipe.effort_rating) }}</td>
         <td>{% if recipe.overall_rating %}{{ star_display(recipe.overall_rating) }}{% endif %}</td>
@@ -141,7 +150,7 @@
     {% for recipe in recipes %}
     <li>
       <a href="/recipes/{{ recipe.id }}" class="recipe-list-link">
-        <span>{{ recipe.title }}</span>
+        <span>{{ recipe.title }}{% if recipe.cooked %} <span class="cooked-badge" title="Cooked">{{ icon("check", size=14) }}</span>{% endif %}</span>
         {% if recipe.overall_rating %}<span class="rating-inline">{{ star_display(recipe.overall_rating) }}</span>{% endif %}
       </a>
     </li>
@@ -160,7 +169,7 @@
       </div>
     {% endif %}
     <div class="cover-caption">
-      <div class="cover-title">{{ recipe.title }}</div>
+      <div class="cover-title">{{ recipe.title }}{% if recipe.cooked %} <span class="cooked-badge" title="Cooked">{{ icon("check", size=14) }}</span>{% endif %}</div>
       {% if recipe.overall_rating %}<div class="cover-rating">{{ star_display(recipe.overall_rating) }}</div>{% endif %}
     </div>
   </a>

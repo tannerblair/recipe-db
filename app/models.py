@@ -33,6 +33,7 @@ class Recipe(SQLModel, table=True):
     steps: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     source_photos: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     notes: Optional[str] = None
+    cooked: bool = Field(default=False)
     created_at: datetime = Field(default_factory=utcnow)
 
 

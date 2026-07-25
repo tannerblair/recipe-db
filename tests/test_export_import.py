@@ -46,6 +46,7 @@ def _seed_full_recipe(session: Session, *, title="Tomato Soup", cookbook_title="
         steps=["Simmer.", "Blend."],
         source_photos=[source_path],
         notes="Great with bread.",
+        cooked=True,
     )
     session.add(recipe)
     session.commit()
@@ -120,6 +121,7 @@ def test_round_trip_export_import_into_fresh_db_reproduces_data(session, tmp_pat
             assert recipe_b.cook_time_minutes == 25
             assert recipe_b.manual_position == 3
             assert recipe_b.diets == [{"diet": "vegetarian", "modified": False}]
+            assert recipe_b.cooked is True
             assert (server_b_dir / recipe_b.thumbnail).is_file()
             assert (server_b_dir / recipe_b.source_photos[0]).is_file()
 

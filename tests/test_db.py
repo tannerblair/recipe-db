@@ -54,3 +54,4 @@ def test_create_all_backfills_columns_on_a_pre_existing_table():
         assert recipe.overall_rating is None
         assert recipe.manual_position is None
         assert recipe.diets == []
+        assert recipe.cooked is False
